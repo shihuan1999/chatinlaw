@@ -21,13 +21,53 @@ openjiuwen-demos/
 │   │   ├── config.py                               # 模型配置加载
 │   │   └── mock_tools.py                           # 示例自定义工具
 │   └── requirements.txt
+├── web_app.py                                      # Web 可视化界面 (Gradio)
+├── run.py                                          # CLI 一键启动脚本
 ├── .env.example                                    # 环境变量模板
 └── README.md                                       # 本文件
 ```
 
 ## 🚀 快速开始
 
-### 1. 环境准备
+### 方式一：Web 可视化界面（推荐）
+
+只需一个 API Key，在网页上选择并运行所有 Demo：
+
+```bash
+# 安装依赖
+pip install -U openjiuwen python-dotenv pydantic gradio
+
+# 启动 Web 界面（自动打开浏览器）
+python run.py --api-key sk-your-key --web
+
+# 或直接启动（在页面上填 Key）
+python web_app.py
+```
+
+打开 `http://localhost:7860`，在页面上：
+1. 填入 API Key
+2. 选择 Provider（SiliconFlow / DeepSeek / OpenAI 等，自动填充 Base URL 和模型名）
+3. 切换 Demo 标签页
+4. 点击运行，查看输出
+
+### 方式二：CLI 一键运行
+
+```bash
+# 运行指定 Demo（自动写入 .env）
+python run.py --api-key sk-your-key --demo 1
+python run.py --api-key sk-your-key --demo 2 -q "今天北京天气怎么样？"
+python run.py --api-key sk-your-key --demo 3 -t "你的文本内容"
+python run.py --api-key sk-your-key --demo 4 --topic "AI Agent 落地"
+python run.py --api-key sk-your-key --demo 5
+
+# 指定 Provider
+python run.py --api-key sk-your-key --provider DeepSeek --demo 1
+
+# Mock 模式（无需 API Key）
+python run.py --demo 1 --mock
+```
+
+### 方式三：手动配置
 
 ```bash
 # 推荐 Python 3.11.4+
@@ -35,6 +75,7 @@ pyenv local 3.11.15   # 或使用你本地的 3.11+
 
 # 安装依赖
 pip install -U openjiuwen
+pip install -r src/requirements.txt   # 含 gradio
 
 # 如果需要记忆系统
 pip install JiuwenMemory[sqlite]
@@ -43,8 +84,6 @@ pip install JiuwenMemory[sqlite]
 cp .env.example .env
 # 然后编辑 .env 填入你的 API Key
 ```
-
-### 2. 配置环境变量
 
 编辑 `.env` 文件，填入你的大模型 API：
 
@@ -75,9 +114,7 @@ MODEL_NAME=Qwen/Qwen2.5-7B-Instruct
 # MODEL_NAME=openai/gpt-4o-mini
 ```
 
-### 3. 运行 Demo
-
-每个 demo 目录下都有独立的 README 和可运行脚本：
+直接运行各 Demo 脚本：
 
 ```bash
 # Demo 1: 最简单的单 Agent 对话
