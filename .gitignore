@@ -1,0 +1,60 @@
+# ============ Python ============
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.PYTHON*
+
+# ============ Virtual Env ============
+.venv/
+venv/
+ENV/
+env/
+
+# ============ Env / Secrets ============
+.env
+.env.local
+.*.env
+
+# ============ IDE ============
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# ============ Runtime / Output ============
+*.log
+.agent_output/
+.datasets/
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.db
+*.sqlite
+*.sqlite3
+memory-data/
+chroma_data/
+*.run/
+run_results/
+trace/
+*.run/
+workspace/
+data/
