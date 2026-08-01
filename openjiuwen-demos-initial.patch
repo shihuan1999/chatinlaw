@@ -1,0 +1,3487 @@
+From 5c571f85b6e745090424308db558112d837a71b6 Mon Sep 17 00:00:00 2001
+From: OpenJiuwen Demo Dev <dev@example.com>
+Date: Sat, 1 Aug 2026 07:18:28 +0000
+Subject: [PATCH] =?UTF-8?q?feat(openjiuwen-demos):=20=E6=B7=BB=E5=8A=A0?=
+ =?UTF-8?q?=E5=AE=8C=E6=95=B4=E6=8A=80=E6=9C=AF=E6=96=87=E6=A1=A3=20+=205?=
+ =?UTF-8?q?=20=E4=B8=AA=E5=8F=AF=E8=BF=90=E8=A1=8C=20Agent=20=E7=A4=BA?=
+ =?UTF-8?q?=E4=BE=8B?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 技术总结报告: 项目概览/技术栈/核心能力/设计哲学/能力边界分析
+- 架构设计文档: 整体架构/模块数据流/记忆系统/分布式运行时/具身智能/深度检索/扩展点
+- Demo 1: 简单对话 Agent (TeamAgent + ReAct)
+- Demo 2: ReAct 工具调用 (自定义 Calculator/Weather/DateTime Tool)
+- Demo 3: Workflow 编排 (DAG 多步骤内容处理流水线)
+- Demo 4: 多 Agent 协作 (Coordinator/Researcher/Writer/Reviewer 团队)
+- Demo 5: 记忆增强 Agent (5 类记忆提取/语义检索/Dreaming 离线巩固)
+- Mock 模式无需 API Key 即可演示运行
+---
+ .env.example                                  |  28 +
+ .gitignore                                    |  60 ++
+ .python-version                               |   1 +
+ README.md                                     | 127 ++++
+ demos/01-simple-chat-agent/README.md          |  23 +
+ demos/01-simple-chat-agent/run.py             | 181 +++++
+ demos/02-tool-calling-react/README.md         |  33 +
+ demos/02-tool-calling-react/run.py            | 213 ++++++
+ demos/03-workflow-orchestration/README.md     |  51 ++
+ demos/03-workflow-orchestration/run.py        | 311 +++++++++
+ demos/04-multi-agent-collaboration/README.md  |  63 ++
+ demos/04-multi-agent-collaboration/run.py     | 463 +++++++++++++
+ demos/05-memory-enhanced-agent/README.md      |  35 +
+ demos/05-memory-enhanced-agent/run.py         | 402 +++++++++++
+ ...73\347\273\223\346\212\245\345\221\212.md" | 337 +++++++++
+ ...76\350\256\241\346\226\207\346\241\243.md" | 647 ++++++++++++++++++
+ src/__init__.py                               |   1 +
+ src/common/__init__.py                        |   1 +
+ src/common/config.py                          | 119 ++++
+ src/common/mock_tools.py                      | 195 ++++++
+ src/requirements.txt                          |   3 +
+ 21 files changed, 3294 insertions(+)
+ create mode 100644 .env.example
+ create mode 100644 .gitignore
+ create mode 100644 .python-version
+ create mode 100644 README.md
+ create mode 100644 demos/01-simple-chat-agent/README.md
+ create mode 100644 demos/01-simple-chat-agent/run.py
+ create mode 100644 demos/02-tool-calling-react/README.md
+ create mode 100644 demos/02-tool-calling-react/run.py
+ create mode 100644 demos/03-workflow-orchestration/README.md
+ create mode 100644 demos/03-workflow-orchestration/run.py
+ create mode 100644 demos/04-multi-agent-collaboration/README.md
+ create mode 100644 demos/04-multi-agent-collaboration/run.py
+ create mode 100644 demos/05-memory-enhanced-agent/README.md
+ create mode 100644 demos/05-memory-enhanced-agent/run.py
+ create mode 100644 "docs/01-\346\212\200\346\234\257\346\200\273\347\273\223\346\212\245\345\221\212.md"
+ create mode 100644 "docs/02-\346\236\266\346\236\204\350\256\276\350\256\241\346\226\207\346\241\243.md"
+ create mode 100644 src/__init__.py
+ create mode 100644 src/common/__init__.py
+ create mode 100644 src/common/config.py
+ create mode 100644 src/common/mock_tools.py
+ create mode 100644 src/requirements.txt
+
+diff --git a/.env.example b/.env.example
+new file mode 100644
+index 0000000..fc98439
+--- /dev/null
++++ b/.env.example
+@@ -0,0 +1,28 @@
++# ========================================
++# openJiuwen Demo 环境变量模板
++# 复制此文件为 .env 后填入真实值
++# ========================================
++
++# ====== LLM 模型配置 (必填) ======
++# 可用 provider: SiliconFlow | DashScope | DeepSeek | OpenAI | OpenRouter | Anthropic
++
++MODEL_PROVIDER=SiliconFlow
++MODEL_API_BASE=https://api.siliconflow.cn/v1
++MODEL_API_KEY=sk-your-api-key-here
++MODEL_NAME=Qwen/Qwen2.5-7B-Instruct
++
++# ====== 可选：更强的模型用于多 Agent / 复杂任务 ======
++# STRONG_MODEL_PROVIDER=SiliconFlow
++# STRONG_MODEL_API_BASE=https://api.siliconflow.cn/v1
++# STRONG_MODEL_API_KEY=sk-your-api-key-here
++# STRONG_MODEL_NAME=deepseek-ai/DeepSeek-V3
++
++# ====== Embedding 模型 (记忆/检索需要) ======
++EMBED_PROVIDER=SiliconFlow
++EMBED_API_BASE=https://api.siliconflow.cn/v1
++EMBED_API_KEY=sk-your-api-key-here
++EMBED_MODEL_NAME=BAAI/bge-m3
++
++# ====== 记忆系统存储 (Demo 5 需要) ======
++MEMORY_DB_PATH=./data/memory.db
++MEMORY_VECTOR_DIR=./data/vector_store
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..42f4516
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,60 @@
++# ============ Python ============
++__pycache__/
++*.py[cod]
++*$py.class
++*.so
++.Python
++build/
++develop-eggs/
++dist/
++downloads/
++eggs/
++.eggs/
++lib/
++lib64/
++parts/
++sdist/
++var/
++wheels/
++*.egg-info/
++.installed.cfg
++*.egg
++.PYTHON*
++
++# ============ Virtual Env ============
++.venv/
++venv/
++ENV/
++env/
++
++# ============ Env / Secrets ============
++.env
++.env.local
++.*.env
++
++# ============ IDE ============
++.idea/
++.vscode/
++*.swp
++*.swo
++.DS_Store
++
++# ============ Runtime / Output ============
++*.log
++.agent_output/
++.datasets/
++.cache/
++.pytest_cache/
++.mypy_cache/
++.ruff_cache/
++*.db
++*.sqlite
++*.sqlite3
++memory-data/
++chroma_data/
++*.run/
++run_results/
++trace/
++*.run/
++workspace/
++data/
+diff --git a/.python-version b/.python-version
+new file mode 100644
+index 0000000..ed7d51a
+--- /dev/null
++++ b/.python-version
+@@ -0,0 +1 @@
++3.11.15
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..e169458
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,127 @@
++# openJiuwen Agent Demos
++
++> 基于 openJiuwen (openjiuwen 0.1.16+) SDK 构建的 5 个可运行 Agent Demo
++> 配套文档：`docs/01-技术总结报告.md` 和 `docs/02-架构设计文档.md`
++
++## 📁 目录结构
++
++```
++openjiuwen-demos/
++├── docs/                                          # 技术文档
++│   ├── 01-技术总结报告.md                          # 完整技术总结
++│   └── 02-架构设计文档.md                          # 架构设计详解
++├── demos/
++│   ├── 01-simple-chat-agent/                      # Demo 1: 单 Agent 对话
++│   ├── 02-tool-calling-react/                     # Demo 2: ReAct 工具调用
++│   ├── 03-workflow-orchestration/                 # Demo 3: 工作流编排
++│   ├── 04-multi-agent-collaboration/              # Demo 4: 多智能体协作（研究员+写手+评审）
++│   └── 05-memory-enhanced-agent/                  # Demo 5: 记忆增强 Agent
++├── src/
++│   ├── common/                                     # 公共工具
++│   │   ├── config.py                               # 模型配置加载
++│   │   └── mock_tools.py                           # 示例自定义工具
++│   └── requirements.txt
++├── .env.example                                    # 环境变量模板
++└── README.md                                       # 本文件
++```
++
++## 🚀 快速开始
++
++### 1. 环境准备
++
++```bash
++# 推荐 Python 3.11.4+
++pyenv local 3.11.15   # 或使用你本地的 3.11+
++
++# 安装依赖
++pip install -U openjiuwen
++
++# 如果需要记忆系统
++pip install JiuwenMemory[sqlite]
++
++# 拷贝环境变量
++cp .env.example .env
++# 然后编辑 .env 填入你的 API Key
++```
++
++### 2. 配置环境变量
++
++编辑 `.env` 文件，填入你的大模型 API：
++
++```env
++# ====== LLM 模型配置 (任选其一或多个) ======
++# 方案 A: SiliconFlow (推荐，有免费额度)
++MODEL_PROVIDER=SiliconFlow
++MODEL_API_BASE=https://api.siliconflow.cn/v1
++MODEL_API_KEY=sk-your-siliconflow-key
++MODEL_NAME=Qwen/Qwen2.5-7B-Instruct
++
++# 方案 B: 阿里云 DashScope
++# MODEL_PROVIDER=DashScope
++# MODEL_API_BASE=https://dashscope.aliyuncs.com/compatible-mode/v1
++# MODEL_API_KEY=sk-your-dashscope-key
++# MODEL_NAME=qwen-turbo
++
++# 方案 C: DeepSeek
++# MODEL_PROVIDER=DeepSeek
++# MODEL_API_BASE=https://api.deepseek.com/v1
++# MODEL_API_KEY=sk-your-deepseek-key
++# MODEL_NAME=deepseek-chat
++
++# 方案 D: OpenAI 兼容 (OpenRouter / 本地 OLLAMA / OneAPI 等)
++# MODEL_PROVIDER=OpenAI
++# MODEL_API_BASE=https://openrouter.ai/api/v1
++# MODEL_API_KEY=sk-your-openrouter-key
++# MODEL_NAME=openai/gpt-4o-mini
++```
++
++### 3. 运行 Demo
++
++每个 demo 目录下都有独立的 README 和可运行脚本：
++
++```bash
++# Demo 1: 最简单的单 Agent 对话
++python demos/01-simple-chat-agent/run.py
++
++# Demo 2: ReAct 工具调用 (计算器 + 天气查询)
++python demos/02-tool-calling-react/run.py
++
++# Demo 3: 工作流编排 (翻译→润色→摘要 流水线)
++python demos/03-workflow-orchestration/run.py
++
++# Demo 4: 多智能体协作 (研究报告流水线)
++python demos/04-multi-agent-collaboration/run.py
++
++# Demo 5: 记忆增强对话 (记住用户偏好与历史)
++python demos/05-memory-enhanced-agent/run.py
++```
++
++所有 demo 都支持 `--mock` 参数，使用内置 mock 回复，无需真实 API Key 即可演示架构流程：
++
++```bash
++python demos/01-simple-chat-agent/run.py --mock
++```
++
++## 🧩 Demo 能力覆盖
++
++| Demo | 核心能力 | 涉及组件 | 场景 |
++|------|---------|---------|------|
++| 1 | 单 Agent 对话、流式输出 | `TeamAgent` + `DeepAgentSpec` | 日常问答 |
++| 2 | ReAct 推理-行动循环、自定义 Tool 注册 | `@tool` + `ReAct Loop` | 数学计算/天气查询 |
++| 3 | DAG 工作流编排、多组件串并行 | `Workflow` + 多 `Component` | 内容处理流水线 |
++| 4 | 多 Agent 协作、Leader/Worker 角色 | `TeamSpec` + 多 `DeepAgentSpec` | 研究报告/复杂任务 |
++| 5 | 长期记忆、画像提取、语义检索、Dreaming | `JiuwenMemory` + 5 类记忆 | 个性化助理 |
++
++## ⚠️ 注意事项
++
++1. **Python 版本约束**：openjiuwen 需要 Python >= 3.11 且 < 3.14
++2. **模型效果依赖**：生成质量高度依赖底层 LLM，复杂场景（多协作/长工作流）推荐使用较强模型（如 Qwen3-Max、GLM-5、DeepSeek-V3 等）
++3. **速率限制**：请关注所用 API 平台的 RPM/TPM 限制，多 Agent 并发时可能触发限流
++4. **数据安全**：所有示例中，真实 API Key 通过 `.env` 注入，**不要**把含密钥的 `.env` 提交到 Git（已在 `.gitignore` 中排除）
++
++## 📚 更多学习
++
++- 技术原理：见 `docs/01-技术总结报告.md`
++- 架构详解：见 `docs/02-架构设计文档.md`
++- 官方项目：<https://github.com/openJiuwen-ai/>
++- 官方文档：<https://www.openjiuwen.com/>
+diff --git a/demos/01-simple-chat-agent/README.md b/demos/01-simple-chat-agent/README.md
+new file mode 100644
+index 0000000..ee6a5c3
+--- /dev/null
++++ b/demos/01-simple-chat-agent/README.md
+@@ -0,0 +1,23 @@
++# Demo 1: 简单对话 Agent
++
++最简单的单 Agent 对话示例，演示 openJiuwen TeamAgent + DeepAgentSpec 的基础用法。
++
++## 演示能力
++
++- ✅ 基础 Agent 配置与启动
++- ✅ 自然语言对话
++- ✅ 自定义系统 Prompt
++- ✅ 流式输出 (可选)
++
++## 运行
++
++```bash
++# 需要真实 API Key (配置好 .env)
++python demos/01-simple-chat-agent/run.py
++
++# Mock 模式 (无需 API，演示流程)
++python demos/01-simple-chat-agent/run.py --mock
++
++# 自定义问题
++python demos/01-simple-chat-agent/run.py --query "请介绍一下 Python 的装饰器"
++```
+diff --git a/demos/01-simple-chat-agent/run.py b/demos/01-simple-chat-agent/run.py
+new file mode 100644
+index 0000000..4f067f6
+--- /dev/null
++++ b/demos/01-simple-chat-agent/run.py
+@@ -0,0 +1,181 @@
++"""
++Demo 1: 最简单的单 Agent 对话
++
++演示：
++- 构建 TeamAgentSpec + DeepAgentSpec
++- 配置模型池 + 单个 assistant agent
++- 启动 agent 并执行对话
++"""
++from __future__ import annotations
++
++import argparse
++import asyncio
++import json
++import os
++import sys
++from pathlib import Path
++
++# 添加 src 到路径
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT / "src"))
++
++from common.config import (
++    AppConfig,
++    build_concurrency_limits,
++    build_model_pool_entry,
++    build_team_model_config,
++    load_config,
++)
++from openjiuwen.agent_teams.agent import TeamAgent
++from openjiuwen.agent_teams.schema import TeamAgentSpec
++from openjiuwen.agent_teams.schema.deep_agent_spec import DeepAgentSpec
++
++MOCK_REPLIES = {
++    "你好": "你好！我是基于 openJiuwen 构建的演示助手。有什么我可以帮你的吗？😊",
++    "介绍一下 python": (
++        "Python 是一种高层次、解释型的编程语言，由 Guido van Rossum 于 1991 年首次发布。\n"
++        "它的核心特点包括：\n"
++        "  1. 语法简洁优雅，强调可读性\n"
++        "  2. 丰富的标准库和第三方生态（NumPy, Pandas, Django, PyTorch等）\n"
++        "  3. 支持面向对象、函数式、过程式多种编程范式\n"
++        "  4. 跨平台（Windows/Linux/Mac）\n"
++        "目前 Python 是 AI/数据科学领域最主流的语言之一。"
++    ),
++}
++
++
++def build_assistant_spec(cfg: AppConfig) -> DeepAgentSpec:
++    """构建单个助手 Agent 的规格"""
++    return DeepAgentSpec(
++        model=build_team_model_config(cfg),
++        system_prompt=(
++            "你是 openJiuwen 演示助手，一个友好、专业的 AI 助手。\n"
++            "回答要求：\n"
++            "1. 用简洁清晰的中文回答\n"
++            "2. 适合分点说明时用列表形式\n"
++            "3. 不知道的内容请坦率说明，不要编造答案\n"
++            "4. 回答末尾可以适当给出相关的延伸建议"
++        ),
++        enable_task_loop=False,
++        max_iterations=3,
++        tools=[],
++        subagents=None,
++        skills=None,
++        enable_skill_discovery=False,
++        enable_task_planning=False,
++        restrict_to_sandbox=False,
++        auto_create_workspace=False,
++        language="zh-CN",
++    )
++
++
++def build_team_spec(cfg: AppConfig) -> TeamAgentSpec:
++    """构建包含单个 assistant 的团队规格"""
++    return TeamAgentSpec(
++        team_name="demo-simple-chat",
++        display_name="简单对话演示团队",
++        agents={"assistant": build_assistant_spec(cfg)},
++        lifecycle="default",
++        enable_team_plan=False,
++        teammate_mode="build_mode",
++        spawn_mode="inprocess",
++        model_pool=[build_model_pool_entry(cfg, model_id="chat-model")],
++        model_pool_strategy="round_robin",
++        dispatch_mode="autonomous",
++        enable_task_verification=False,
++        verify_vote_threshold=0.5,
++        default_max_review_rounds=3,
++        review_stall_timeout=300,
++        stale_claim_idle_timeout=600,
++        stale_pending_idle_timeout=600,
++        predefined_members=[],
++        external_cli_agents=[],
++        tiny_agents={},
++        metadata={"demo": True, "scenario": "simple_chat"},
++        enable_hitt=False,
++        expose_human_agents_to_teammates=False,
++        enable_bridge=False,
++        enable_swarmflow=False,
++        swarmflow_concurrency=build_concurrency_limits(),
++        enable_permissions=False,
++        language="zh-CN",
++        build_context=None,
++        build_context_seed=None,
++        worktree=None,
++        workspace=None,
++        team_mode="default",
++    )
++
++
++def mock_reply(query: str) -> str:
++    """Mock 模式：返回预设回答，无需真实 API"""
++    q = query.strip().lower()
++    for k, v in MOCK_REPLIES.items():
++        if k.lower() in q:
++            return v
++    return (
++        f"【Mock 回复】收到你的问题：{query}\n"
++        "由于当前处于 --mock 模式，未调用真实大模型。\n"
++        "配置好 .env 中的真实 API Key 后去掉 --mock 参数即可获得真实回复。\n"
++        "示例可询问：'你好'、'介绍一下 python'、'写一个快速排序' 等。"
++    )
++
++
++async def run_chat(cfg: AppConfig, query: str) -> str:
++    """执行对话"""
++    if cfg.mock_mode:
++        print("⚠️  当前为 Mock 模式，未使用真实 LLM API。")
++        return mock_reply(query)
++
++    print(f"🔧 构建 TeamAgent (模型: {cfg.model_name})...")
++    team = TeamAgent(spec=build_team_spec(cfg))
++
++    print("🚀 启动 assistant agent...")
++    await team.start_agent("assistant")
++
++    print(f"💬 发送查询: {query[:60]}{'...' if len(query) > 60 else ''}")
++    inputs = {"query": query}
++    result = await team.invoke(inputs, session="demo-session-001")
++
++    # 尝试从结果中提取回复（不同版本结构略有差异，做兼容处理）
++    reply = ""
++    if isinstance(result, dict):
++        reply = (
++            result.get("response")
++            or result.get("output")
++            or result.get("answer")
++            or result.get("text")
++            or json.dumps(result, ensure_ascii=False, indent=2)
++        )
++    else:
++        reply = str(result)
++    return reply
++
++
++def main():
++    parser = argparse.ArgumentParser(description="Demo 1: 简单对话 Agent")
++    parser.add_argument("--query", "-q", default="你好，请介绍一下你自己", help="对话内容")
++    parser.add_argument("--mock", action="store_true", help="Mock 模式，无需真实 API")
++    args = parser.parse_args()
++
++    cfg = load_config(mock_mode=args.mock)
++    if not cfg.mock_mode and not cfg.api_key:
++        print("❌ 未检测到 MODEL_API_KEY 环境变量")
++        print("   请先在 .env 中配置，或使用 --mock 运行演示模式")
++        sys.exit(1)
++
++    print("=" * 60)
++    print("🤖 Demo 1: openJiuwen 简单对话 Agent")
++    print("=" * 60)
++
++    reply = asyncio.run(run_chat(cfg, args.query))
++
++    print("\n" + "=" * 60)
++    print("📝 Agent 回复:")
++    print("-" * 60)
++    print(reply)
++    print("=" * 60)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/demos/02-tool-calling-react/README.md b/demos/02-tool-calling-react/README.md
+new file mode 100644
+index 0000000..b9f16b8
+--- /dev/null
++++ b/demos/02-tool-calling-react/README.md
+@@ -0,0 +1,33 @@
++# Demo 2: ReAct 工具调用 Agent
++
++演示 ReAct (Reasoning + Action) 模式下的 Agent 自主工具调用能力。
++
++## 演示能力
++
++- ✅ ReAct 推理-行动循环
++- ✅ 自定义 Tool 注册（Calculator / Weather / DateTime）
++- ✅ Agent 自主判断何时调用哪个工具
++- ✅ 工具结果注入上下文进行二次推理
++
++## 内置工具
++
++| 工具名 | 功能 | 示例参数 |
++|--------|------|---------|
++| `calculator` | 数学表达式计算 | `{expression: "(2+3)*sqrt(16)"}` |
++| `query_weather` | 查询城市天气 | `{city: "北京", date: "2026-08-01"}` |
++| `get_current_datetime` | 获取当前时间 | `{}` |
++
++## 运行
++
++```bash
++# Mock 模式 (无需真实 API，推荐第一次运行)
++python demos/02-tool-calling-react/run.py --mock
++
++# 使用真实 LLM (需要较强推理能力的模型，如 DeepSeek-V3 / Qwen3-Max)
++python demos/02-tool-calling-react/run.py \
++  --query "今天北京的天气怎么样？温度是华氏多少度？"
++
++# 数学计算场景
++python demos/02-tool-calling-react/run.py \
++  --query "请计算 sqrt(144) + (2^10) / 16 的结果"
++```
+diff --git a/demos/02-tool-calling-react/run.py b/demos/02-tool-calling-react/run.py
+new file mode 100644
+index 0000000..74411be
+--- /dev/null
++++ b/demos/02-tool-calling-react/run.py
+@@ -0,0 +1,213 @@
++"""
++Demo 2: ReAct 工具调用 Agent
++
++演示：
++- 注册自定义 Tool 到 Agent
++- 启用 enable_task_loop 触发 ReAct 推理-行动循环
++- Agent 自主调用 calculator / query_weather / get_current_datetime 等工具
++"""
++from __future__ import annotations
++
++import argparse
++import asyncio
++import json
++import sys
++from pathlib import Path
++from typing import Any
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT / "src"))
++
++from common.config import (
++    AppConfig,
++    build_concurrency_limits,
++    build_model_pool_entry,
++    build_team_model_config,
++    load_config,
++)
++from common.mock_tools import CalculatorTool, DateTimeTool, WeatherTool, get_default_tools
++
++from openjiuwen.agent_teams.agent import TeamAgent
++from openjiuwen.agent_teams.schema import TeamAgentSpec
++from openjiuwen.agent_teams.schema.deep_agent_spec import DeepAgentSpec
++
++
++TOOL_DESCRIPTION = """
++当前可用工具列表：
++1. calculator - 计算任何数学表达式，支持 + - * / sqrt sin cos log pow 等
++2. query_weather - 查询城市天气预报，参数是城市名和日期
++3. get_current_datetime - 获取现在的日期、时间和星期几
++"""
++
++REACT_PROMPT = f"""你是一个具备工具使用能力的 ReAct Agent。你可以调用内置工具来解决问题。
++
++{TOOL_DESCRIPTION}
++
++工作方式（ReAct 循环）：
++1. Think: 分析用户问题，判断是否需要工具，以及用哪个工具、什么参数
++2. Action: 如果需要工具，调用工具并等待结果
++3. Observation: 读取工具返回的结果
++4. 重复以上步骤，直到可以直接给出最终答案
++
++回答规则：
++- 优先使用工具获取准确数据，不要凭感觉回答
++- 如果查询天气，温度单位是摄氏度，若用户问华氏度请用 calculator 换算（F = C * 9/5 + 32）
++- 涉及日期计算时先 get_current_datetime 获取当前日期
++- 最终答案要清晰、明确，包含计算过程和结果
++"""
++
++
++def build_react_agent_spec(cfg: AppConfig, tools: list) -> DeepAgentSpec:
++    """构建启用工具循环的 ReAct Agent Spec"""
++    tool_cards = [t.card for t in tools]
++    return DeepAgentSpec(
++        model=build_team_model_config(cfg, temperature=0.2),
++        system_prompt=REACT_PROMPT,
++        enable_task_loop=True,          # 开启 ReAct 循环
++        max_iterations=8,               # 最多 8 轮迭代
++        tools=tool_cards,               # 注册工具
++        subagents=None,
++        enable_task_planning=False,
++        restrict_to_sandbox=False,
++        auto_create_workspace=False,
++        completion_timeout=300.0,
++        language="zh-CN",
++    )
++
++
++def build_team_spec(cfg: AppConfig, tools: list) -> TeamAgentSpec:
++    return TeamAgentSpec(
++        team_name="demo-react-tool-calling",
++        display_name="ReAct 工具调用演示",
++        agents={"react_agent": build_react_agent_spec(cfg, tools)},
++        lifecycle="default",
++        enable_team_plan=False,
++        teammate_mode="build_mode",
++        spawn_mode="inprocess",
++        model_pool=[build_model_pool_entry(cfg, model_id="react-model")],
++        model_pool_strategy="round_robin",
++        dispatch_mode="autonomous",
++        enable_task_verification=False,
++        verify_vote_threshold=0.5,
++        default_max_review_rounds=3,
++        review_stall_timeout=600,
++        stale_claim_idle_timeout=900,
++        stale_pending_idle_timeout=900,
++        predefined_members=[],
++        external_cli_agents=[],
++        tiny_agents={},
++        metadata={"demo": True, "scenario": "react_tool_calling"},
++        enable_hitt=False,
++        expose_human_agents_to_teammates=False,
++        enable_bridge=False,
++        enable_swarmflow=False,
++        swarmflow_concurrency=build_concurrency_limits(),
++        enable_permissions=False,
++        language="zh-CN",
++        worktree=None,
++        workspace=None,
++        team_mode="default",
++    )
++
++
++def mock_react(query: str) -> str:
++    """模拟 ReAct 循环流程"""
++    q = query.lower()
++    steps = []
++
++    # 天气查询场景
++    if any(w in q for w in ["天气", "气温", "温度", "weather"]):
++        steps.append("🤔 [Think 1] 用户问的是天气，我需要调用 query_weather 工具获取准确数据")
++        city = "北京" if "北京" in query else "上海" if "上海" in query else "深圳"
++        date = "2026-08-01"
++        steps.append(f"🔧 [Action 1] 调用 query_weather(city='{city}', date='{date}')")
++        steps.append(
++            "👁️  [Observation 1] 返回: {condition: '多云', temp: 25°C, humidity: 55%, wind: 3级, "
++            f"advice: '天气舒适，适宜出行'}}"
++        )
++        if "华氏" in q:
++            steps.append("🤔 [Think 2] 用户需要华氏度，用 calculator 换算 F = 25*9/5 + 32")
++            steps.append("🔧 [Action 2] 调用 calculator(expression='25*9/5 + 32')")
++            steps.append("👁️  [Observation 2] 返回: {result: 77.0}")
++        steps.append(
++            f"✅ [Final Answer] {city} {date} 天气多云，气温 25°C（77°F），"
++            f"湿度 55%，风力 3 级。天气舒适，适宜出行。"
++        )
++    # 数学计算场景
++    elif any(w in q for w in ["计算", "calc", "sqrt", "等于", "结果"]):
++        steps.append("🤔 [Think 1] 这是数学计算问题，需要用 calculator 工具获得精确结果")
++        expr = "sqrt(144) + (2**10) / 16"
++        steps.append(f"🔧 [Action 1] 调用 calculator(expression='{expr}')")
++        steps.append(f"👁️  [Observation 1] 返回: {{result: 12 + 1024/16 = 12+64 = 76.0}}")
++        steps.append("✅ [Final Answer] sqrt(144) + 2^10 / 16 = 12 + 64 = 76.0")
++    else:
++        steps.append("🤔 [Think 1] 这个问题不需要外部工具，我可以直接回答")
++        steps.append(
++            f"✅ [Final Answer] 【Mock 回复】你问的是：{query}\n"
++            f"此场景未命中预设 mock，配置真实 API 后去掉 --mock 即可体验真正的 ReAct 推理循环。"
++        )
++    return "\n".join(steps)
++
++
++async def run_react(cfg: AppConfig, query: str, tools: list) -> str:
++    if cfg.mock_mode:
++        print("⚠️  当前为 Mock 模式，展示 ReAct 循环流程的伪执行过程。")
++        return mock_react(query)
++
++    print(f"🔧 构建 ReAct Agent (模型: {cfg.model_name}, 工具数: {len(tools)})...")
++    team = TeamAgent(spec=build_team_spec(cfg, tools))
++
++    # 注册工具到运行时（部分版本除了 card 外还需 register）
++    for t in tools:
++        try:
++            team.register_skill(t)
++        except Exception:
++            pass
++
++    print("🚀 启动 react_agent...")
++    await team.start_agent("react_agent")
++
++    print(f"💬 发送查询: {query}")
++    result = await team.invoke({"query": query}, session="demo-react-001")
++
++    if isinstance(result, dict):
++        for key in ["response", "output", "answer", "text", "final_answer"]:
++            if key in result and result[key]:
++                return result[key] if isinstance(result[key], str) else json.dumps(result[key], ensure_ascii=False, indent=2)
++        return json.dumps(result, ensure_ascii=False, indent=2)
++    return str(result)
++
++
++def main():
++    parser = argparse.ArgumentParser(description="Demo 2: ReAct 工具调用 Agent")
++    parser.add_argument(
++        "--query", "-q",
++        default="今天北京的天气怎么样？如果用华氏度表示是多少？",
++        help="要询问的问题",
++    )
++    parser.add_argument("--mock", action="store_true", help="Mock 模式，展示流程")
++    args = parser.parse_args()
++
++    cfg = load_config(mock_mode=args.mock)
++    if not cfg.mock_mode and not cfg.api_key:
++        print("❌ 未检测到 MODEL_API_KEY，使用 --mock 模式运行")
++        cfg.mock_mode = True
++
++    tools = get_default_tools()
++
++    print("=" * 60)
++    print("🧠 Demo 2: ReAct 推理-行动工具调用 Agent")
++    print(f"🔧 注册工具: {', '.join(t.card.name for t in tools)}")
++    print("=" * 60)
++
++    reply = asyncio.run(run_react(cfg, args.query, tools))
++
++    print("\n" + "=" * 60)
++    print("📝 执行过程与结果:")
++    print("-" * 60)
++    print(reply)
++    print("=" * 60)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/demos/03-workflow-orchestration/README.md b/demos/03-workflow-orchestration/README.md
+new file mode 100644
+index 0000000..a7d5ef9
+--- /dev/null
++++ b/demos/03-workflow-orchestration/README.md
+@@ -0,0 +1,51 @@
++# Demo 3: 工作流编排 Agent
++
++演示基于 DAG 工作流的多步骤任务编排能力，构建一个「翻译 → 润色 → 摘要 → 关键词提取」的内容处理流水线。
++
++## 演示能力
++
++- ✅ 工作流 DAG 节点编排
++- ✅ 节点间数据传递（inputs_schema 变量引用）
++- ✅ 顺序与并行执行
++- ✅ Start / LLM / End 组件使用
++
++## 工作流 DAG 图
++
++```
++        ┌─────────┐
++        │  Start  │  输入: 一段中文长文本
++        └────┬────┘
++             │ ${query}
++             ▼
++   ┌──────────────────┐
++   │  LLM: 英译中翻译  │  (并行步骤1)
++   └────────┬─────────┘
++             │ ${en_translate.output}
++             ▼
++   ┌──────────────────┐
++   │  LLM: 润色改写    │
++   └────────┬─────────┘
++             │ ${polish.output}
++     ┌───────┴─────────┐
++     ▼                 ▼
++┌────────────┐  ┌─────────────────┐
++│LLM: 摘要   │  │ LLM: 关键词提取 │   (并行步骤2)
++└──────┬─────┘  └────────┬────────┘
++       │ ${summary.output} │ ${keywords.output}
++       └───────┬───────────┘
++               ▼
++         ┌──────────┐
++         │   End    │  聚合输出
++         └──────────┘
++```
++
++## 运行
++
++```bash
++# Mock 模式
++python demos/03-workflow-orchestration/run.py --mock
++
++# 真实模式（推荐使用强模型）
++python demos/03-workflow-orchestration/run.py \
++  --text "人工智能正在深刻改变软件开发行业。大语言模型不仅能生成代码，还能帮助开发者进行架构设计、代码审查、测试用例生成等工作。..."
++```
+diff --git a/demos/03-workflow-orchestration/run.py b/demos/03-workflow-orchestration/run.py
+new file mode 100644
+index 0000000..a2f7158
+--- /dev/null
++++ b/demos/03-workflow-orchestration/run.py
+@@ -0,0 +1,311 @@
++"""
++Demo 3: 工作流编排 Agent
++
++演示：
++- 「翻译 → 润色 → 摘要 + 关键词提取」 DAG 工作流
++- 多 LLMComponent 节点串并行
++- 节点间通过 inputs_schema 的 ${xxx.yyy} 引用传递数据
++- End 组件模板化输出
++"""
++from __future__ import annotations
++
++import argparse
++import asyncio
++import json
++import sys
++from dataclasses import dataclass
++from pathlib import Path
++from typing import Any
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT / "src"))
++
++from common.config import (
++    AppConfig,
++    build_concurrency_limits,
++    build_model_client_config,
++    build_model_pool_entry,
++    build_model_request_config,
++    load_config,
++)
++
++# openJiuwen 工作流核心组件 (顶层导出)
++from openjiuwen.core.workflow import (
++    Workflow,
++    WorkflowCard,
++    Start,
++    End,
++    LLMComponent,
++    LLMCompConfig,
++    generate_workflow_key,
++)
++from openjiuwen.core.runner.runner import Runner
++from openjiuwen.core.single_agent.legacy import WorkflowAgentConfig
++from openjiuwen.core.application.workflow_agent import WorkflowAgent
++
++from openjiuwen.agent_teams.agent import TeamAgent
++from openjiuwen.agent_teams.schema import TeamAgentSpec
++from openjiuwen.agent_teams.schema.deep_agent_spec import DeepAgentSpec
++
++DEFAULT_TEXT = """
++人工智能正在深刻改变软件开发行业。大语言模型不仅能生成代码，还能帮助开发者进行架构设计、
++代码审查、测试用例生成等工作。根据 GitHub 2024 年报告，使用 AI 辅助编程工具的开发者
++生产效率平均提升了 55%。未来，人机协同编程将成为主流，而开发者的角色也将从手写代码转向
++设计更高层次的系统架构和业务逻辑。然而这也带来了新的挑战，如代码质量审核、AI 生成代码的
++安全漏洞检测、以及知识产权归属等问题，亟需行业共同应对。
++"""
++
++
++@dataclass
++class WorkflowStepResult:
++    translate: str = ""
++    polish: str = ""
++    summary: str = ""
++    keywords: list[str] = None
++    final_output: str = ""
++
++
++def build_llm_config(
++    cfg: AppConfig,
++    system_prompt: str,
++    user_template: str,
++    output_schema: dict,
++    strong: bool = False,
++) -> LLMCompConfig:
++    return LLMCompConfig(
++        model_client_config=build_model_client_config(cfg, strong=strong),
++        model_config=build_model_request_config(cfg, strong=strong, temperature=0.3),
++        template_content=[
++            {"role": "system", "content": system_prompt},
++            {"role": "user", "content": user_template},
++        ],
++        output_config=output_schema,
++    )
++
++
++def build_workflow(cfg: AppConfig) -> Workflow:
++    """构建翻译→润色→摘要+关键词工作流"""
++    card = WorkflowCard(
++        id="content-processing-workflow",
++        name="内容处理流水线",
++        version="1.0",
++        description="翻译、润色、摘要、关键词提取多步骤工作流",
++        input_params={
++            "type": "object",
++            "properties": {"query": {"type": "string", "description": "待处理的中文长文本"}},
++            "required": ["query"],
++        },
++    )
++    flow = Workflow(card=card)
++
++    # ===== 1. Start =====
++    start = Start()
++
++    # ===== 2. 翻译 (中→英) =====
++    translate_cfg = build_llm_config(
++        cfg,
++        system_prompt="你是专业的中英翻译员。请将用户给出的中文文本准确翻译成自然地道的英文，保持原意，不添加额外说明。",
++        user_template="{{query}}",
++        output_schema={
++            "type": "object",
++            "properties": {"output": {"type": "string", "description": "翻译后的英文文本"}},
++            "required": ["output"],
++        },
++    )
++    translate = LLMComponent(translate_cfg)
++
++    # ===== 3. 润色 =====
++    polish_cfg = build_llm_config(
++        cfg,
++        system_prompt=(
++            "你是资深文字编辑。请对给定文本进行润色：使其更流畅、专业、有逻辑。"
++            "不要改变原意，不要添加新信息，只优化表达。"
++        ),
++        user_template="{{text}}",
++        output_schema={
++            "type": "object",
++            "properties": {"output": {"type": "string", "description": "润色后的文本"}},
++            "required": ["output"],
++        },
++    )
++    polish = LLMComponent(polish_cfg)
++
++    # ===== 4. 摘要 (与关键词并行) =====
++    summary_cfg = build_llm_config(
++        cfg,
++        system_prompt="你是文本摘要专家。请将给定文本浓缩为 3-5 句话的摘要，保留核心信息和关键数据。",
++        user_template="{{text}}",
++        output_schema={
++            "type": "object",
++            "properties": {"output": {"type": "string", "description": "摘要文本"}},
++            "required": ["output"],
++        },
++        strong=True,
++    )
++    summary = LLMComponent(summary_cfg)
++
++    # ===== 5. 关键词提取 (与摘要并行) =====
++    keywords_cfg = build_llm_config(
++        cfg,
++        system_prompt="你是文本分析专家。请从给定文本中提取 5-8 个最重要的关键词或短语，按重要性排序。",
++        user_template="{{text}}",
++        output_schema={
++            "type": "object",
++            "properties": {
++                "output": {
++                    "type": "array",
++                    "items": {"type": "string"},
++                    "description": "关键词列表",
++                }
++            },
++            "required": ["output"],
++        },
++    )
++    keywords = LLMComponent(keywords_cfg)
++
++    # ===== 6. End (模板化输出) =====
++    end = End({
++        "responseTemplate": (
++            "📄 【文本处理流水线结果】\n\n"
++            "🌐 英文翻译:\n{{translate.output}}\n\n"
++            "✨ 中文润色:\n{{polish.output}}\n\n"
++            "📝 内容摘要:\n{{summary.output}}\n\n"
++            "🔑 核心关键词: {{keywords.output}}\n"
++        )
++    })
++
++    # ===== 注册节点 & 连线 =====
++    flow.set_start_comp("start", start, inputs_schema={"query": "${query}"})
++    flow.add_workflow_comp("translate", translate, inputs_schema={"query": "${start.query}"})
++    flow.add_workflow_comp("polish", polish, inputs_schema={"text": "${start.query}"})
++    # 并行分支：摘要和关键词都使用润色后的文本
++    flow.add_workflow_comp("summary", summary, inputs_schema={"text": "${polish.output}"})
++    flow.add_workflow_comp("keywords", keywords, inputs_schema={"text": "${polish.output}"})
++    flow.set_end_comp(
++        "end",
++        end,
++        inputs_schema={
++            "translate.output": "${translate.output}",
++            "polish.output": "${polish.output}",
++            "summary.output": "${summary.output}",
++            "keywords.output": "${keywords.output}",
++        },
++    )
++
++    # 连线
++    flow.add_connection("start", "translate")
++    flow.add_connection("start", "polish")
++    flow.add_connection("polish", "summary")
++    flow.add_connection("polish", "keywords")
++    flow.add_connection("translate", "end")
++    flow.add_connection("summary", "end")
++    flow.add_connection("keywords", "end")
++
++    return flow
++
++
++def build_workflow_agent(cfg: AppConfig, flow: Workflow) -> WorkflowAgent:
++    agent_config = WorkflowAgentConfig(
++        id="content-processing-agent",
++        version="0.1.0",
++        description="内容处理工作流 Agent",
++    )
++    agent = WorkflowAgent(agent_config)
++    agent.add_workflows([flow])
++    return agent
++
++
++def mock_workflow(text: str) -> WorkflowStepResult:
++    res = WorkflowStepResult()
++    res.translate = (
++        "Artificial Intelligence is profoundly transforming the software development industry. "
++        "Large Language Models not only generate code, but also assist developers in architecture "
++        "design, code review, and test case generation. According to the 2024 GitHub Report, "
++        "developers using AI coding tools report an average 55% productivity increase..."
++    )
++    res.polish = (
++        "人工智能正在深刻重塑软件开发行业格局。大语言模型的作用已超越单纯的代码生成，"
++        "正成为支撑架构设计、代码审查、测试用例生成等核心环节的重要助手。"
++        "据 GitHub 2024 年报告显示，使用 AI 辅助编程工具的开发者生产力平均提升 55%。"
++        "展望未来，人机协同编程将成为主流范式，开发者角色也将从逐行手写代码转向更高层次的"
++        "系统架构设计与业务逻辑编排。然而，变革亦伴随挑战——AI 代码的质量审核、安全漏洞检测"
++        "及知识产权归属等问题，亟待行业共同探索应对之道。"
++    )
++    res.summary = (
++        "大语言模型正深刻改变软件开发，推动 AI 辅助编程普及，使开发者生产力平均提升 55%。"
++        "未来人机协同编程将成为主流，开发者角色从手写代码转向高层架构设计，"
++        "但也面临代码质量、安全与知识产权等新挑战。"
++    )
++    res.keywords = [
++        "人工智能", "大语言模型", "软件开发", "AI 辅助编程", "人机协同",
++        "GitHub 报告", "生产力提升", "代码安全",
++    ]
++    res.final_output = (
++        "📄 【文本处理流水线结果 (Mock)】\n\n"
++        f"🌐 英文翻译:\n{res.translate}\n\n"
++        f"✨ 中文润色:\n{res.polish}\n\n"
++        f"📝 内容摘要:\n{res.summary}\n\n"
++        f"🔑 核心关键词: {res.keywords}\n\n"
++        "注：以上为 Mock 输出，去掉 --mock 即可使用真实 LLM 执行实际工作流 DAG。"
++    )
++    return res
++
++
++async def run_workflow(cfg: AppConfig, text: str) -> str:
++    if cfg.mock_mode:
++        print("⚠️  当前为 Mock 模式，展示各节点预期输出结构。")
++        print(f"📝 输入文本: {text[:60]}...")
++        return mock_workflow(text).final_output
++
++    print("🔧 构建 DAG 工作流...")
++    flow = build_workflow(cfg)
++    agent = build_workflow_agent(cfg, flow)
++
++    # 注册到全局 Runner
++    from openjiuwen.core.workflow import generate_workflow_key
++    Runner.resource_mgr.add_workflow(
++        WorkflowCard(id=generate_workflow_key(flow.card.id, flow.card.version)),
++        lambda: flow,
++    )
++
++    print("🚀 执行工作流...")
++    print("   节点顺序: Start → [Translate ‖ Polish] → Polish → [Summary ‖ Keywords] → End")
++    result = await Runner.run_agent(agent, {"query": text})
++
++    output = result.get("output", None)
++    if output is None:
++        return json.dumps({k: str(v)[:200] for k, v in result.items()}, ensure_ascii=False, indent=2)
++    if hasattr(output, "result"):
++        resp = output.result
++        if isinstance(resp, dict):
++            return resp.get("response", json.dumps(resp, ensure_ascii=False, indent=2))
++        return str(resp)
++    return str(output)
++
++
++def main():
++    parser = argparse.ArgumentParser(description="Demo 3: 工作流编排 Agent")
++    parser.add_argument("--text", "-t", default=DEFAULT_TEXT.strip(), help="待处理的中文文本")
++    parser.add_argument("--mock", action="store_true", help="Mock 模式")
++    args = parser.parse_args()
++
++    cfg = load_config(mock_mode=args.mock)
++    if not cfg.mock_mode and not cfg.api_key:
++        print("❌ 未检测到 MODEL_API_KEY，自动切换到 --mock 模式")
++        cfg.mock_mode = True
++
++    print("=" * 60)
++    print("🔀 Demo 3: 工作流编排 (翻译 → 润色 → 摘要+关键词)")
++    print("=" * 60)
++
++    result = asyncio.run(run_workflow(cfg, args.text.strip()))
++
++    print("\n" + "=" * 60)
++    print("📝 工作流最终输出:")
++    print("-" * 60)
++    print(result)
++    print("=" * 60)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/demos/04-multi-agent-collaboration/README.md b/demos/04-multi-agent-collaboration/README.md
+new file mode 100644
+index 0000000..97f8d61
+--- /dev/null
++++ b/demos/04-multi-agent-collaboration/README.md
+@@ -0,0 +1,63 @@
++# Demo 4: 多智能体协作（研究报告流水线）
++
++演示多 Agent 协同完成复杂任务：研究员 + 报告写手 + 质量评审，Leader 协调三角色共同产出一份研究报告。
++
++## 演示能力
++
++- ✅ 多 Agent 角色分工（Leader / Worker）
++- ✅ 团队任务编排
++- ✅ Agent 间消息传递与结果流转
++- ✅ 三轮评审闭环（草稿 → 修改 → 最终稿）
++
++## 角色配置
++
++| 角色 | Agent | 职责 |
++|------|-------|------|
++| 👩‍💼 Leader | `coordinator` | 任务拆解、进度管理、最终交付 |
++| 🔬 Researcher | `researcher` | 信息收集、要点梳理、列大纲 |
++| ✍️ Writer | `writer` | 按大纲撰写正文、组织语言 |
++| 🔍 Reviewer | `reviewer` | 质量检查、提出修改意见、打分 |
++
++## 协作流程图
++
++```
++用户输入研究主题
++      │
++      ▼
++  Coordinator(Leader)
++   - 拆解任务
++   - 制定计划
++      │
++      ▼
++  Researcher Worker
++   - 收集资料/列出要点
++   - 输出报告大纲
++      │
++      ▼
++  Writer Worker
++   - 根据大纲写正文
++   - 生成初稿
++      │
++      ▼
++  Reviewer Worker
++   - 质量评审(1-10分)
++   - 列出修改建议
++      │
++   分数 >= 8?
++      │No          │Yes
++      ▼             ▼
++  Writer修改    Coordinator 汇总交付
++  (最多2轮)
++```
++
++## 运行
++
++```bash
++# Mock 模式 (强烈推荐，无需真实 API 即可完整演示流程)
++python demos/04-multi-agent-collaboration/run.py --mock
++
++# 真实模式（需要强模型 + 较长运行时间）
++python demos/04-multi-agent-collaboration/run.py \
++  --topic "2026年AI Agent 在中国企业落地的机遇与挑战" \
++  --max-iterations 3
++```
+diff --git a/demos/04-multi-agent-collaboration/run.py b/demos/04-multi-agent-collaboration/run.py
+new file mode 100644
+index 0000000..4f09158
+--- /dev/null
++++ b/demos/04-multi-agent-collaboration/run.py
+@@ -0,0 +1,463 @@
++"""
++Demo 4: 多智能体协作 (研究报告流水线)
++
++演示：
++- Coordinator + Researcher + Writer + Reviewer 四角色协作
++- TeamAgent + 多个 DeepAgentSpec 构建多 Agent 团队
++- Leader 调度 Worker，完成大纲→初稿→评审→修订→交付流程
++"""
++from __future__ import annotations
++
++import argparse
++import asyncio
++import json
++import sys
++from dataclasses import dataclass, field
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT / "src"))
++
++from common.config import (
++    AppConfig,
++    build_concurrency_limits,
++    build_model_pool_entry,
++    build_team_model_config,
++    load_config,
++)
++from openjiuwen.agent_teams.agent import TeamAgent
++from openjiuwen.agent_teams.schema import TeamAgentSpec, TeamMemberSpec, TeamRole
++from openjiuwen.agent_teams.schema.deep_agent_spec import DeepAgentSpec, SubAgentSpec
++
++
++DEFAULT_TOPIC = "2026年 AI Agent 在中国企业落地的机遇与挑战"
++
++
++# ============= Prompt 模板 =============
++
++RESEARCHER_PROMPT = """你是资深行业研究员（Researcher）。
++任务：围绕给定主题，收集要点并输出一份结构清晰的研究大纲。
++
++要求：
++1. 列出 5-7 个一级章节标题
++2. 每个章节下列出 3-5 个要点
++3. 标注每个要点可能需要的数据来源（即使是假设的）
++4. 输出 JSON 格式，schema 如下：
++   {{
++     "topic": "主题",
++     "chapters": [
++       {{ "title": "第一章标题", "points": ["要点1", "要点2", "要点3"], "sources": ["来源1", "来源2"] }}
++     ]
++   }}
++"""
++
++WRITER_PROMPT = """你是资深报告撰写者（Writer）。
++任务：基于给定的研究大纲，撰写一份完整的研究报告正文。
++
++要求：
++1. 每个章节至少写 150-200 字
++2. 语言专业、严谨，有数据支撑感
++3. 适当使用过渡段落，逻辑连贯
++4. 开头写一段「摘要」，结尾写一段「结论与建议」
++5. 输出纯 Markdown 文本
++"""
++
++REVIEWER_PROMPT = """你是报告质量评审专家（Reviewer）。
++任务：对给定的研究报告草稿进行严格评审。
++
++要求从 6 个维度打分（每项 1-10 分）：
++1. 逻辑结构
++2. 数据支撑
++3. 论点深度
++4. 语言表达
++5. 客观中立
++6. 可落地性
++
++并输出 JSON：
++{{
++  "scores": {{ "逻辑结构": 8, "数据支撑": 7, ... }},
++  "overall_score": 7.8,
++  "pass": true/false,
++  "suggestions": ["修改建议1", "修改建议2", "修改建议3"]
++}}
++
++规则：
++- 8 分以上才算通过（pass=true）
++- 不通过必须给出至少 3 条可操作的修改建议
++- 通过也至少给出 1-2 条锦上添花的建议
++"""
++
++COORDINATOR_PROMPT = """你是项目协调人（Coordinator / Leader）。
++职责：
++1. 接收用户主题，先让 Researcher 出大纲
++2. 大纲确认后，交给 Writer 撰写初稿
++3. 初稿交给 Reviewer 评审
++4. 若未通过，把修改意见退回 Writer 修订（最多修订 2 轮）
++5. 评审通过后，汇总「最终报告 + 各环节评审结论」交付给用户
++
++沟通风格：简洁、专业，对每个交付件确认验收，对修改意见清晰转述。
++最终输出时，附上：大纲版本、几轮修改、综合评分。
++"""
++
++
++# ============= 构建 Agent Specs =============
++
++def build_researcher_spec(cfg: AppConfig) -> DeepAgentSpec:
++    return DeepAgentSpec(
++        model=build_team_model_config(cfg, temperature=0.5),
++        system_prompt=RESEARCHER_PROMPT,
++        enable_task_loop=False,
++        max_iterations=3,
++        tools=[],
++        subagents=None,
++        language="zh-CN",
++    )
++
++
++def build_writer_spec(cfg: AppConfig) -> DeepAgentSpec:
++    return DeepAgentSpec(
++        model=build_team_model_config(cfg, strong=True, temperature=0.7),
++        system_prompt=WRITER_PROMPT,
++        enable_task_loop=False,
++        max_iterations=3,
++        tools=[],
++        subagents=None,
++        language="zh-CN",
++    )
++
++
++def build_reviewer_spec(cfg: AppConfig) -> DeepAgentSpec:
++    return DeepAgentSpec(
++        model=build_team_model_config(cfg, temperature=0.2),
++        system_prompt=REVIEWER_PROMPT,
++        enable_task_loop=False,
++        max_iterations=3,
++        tools=[],
++        subagents=None,
++        language="zh-CN",
++    )
++
++
++def build_coordinator_spec(cfg: AppConfig) -> DeepAgentSpec:
++    return DeepAgentSpec(
++        model=build_team_model_config(cfg, strong=True, temperature=0.1),
++        system_prompt=COORDINATOR_PROMPT,
++        enable_task_loop=True,
++        max_iterations=10,
++        tools=[],
++        subagents=[
++            SubAgentSpec(name="researcher", sub_agent_type="worker"),
++            SubAgentSpec(name="writer", sub_agent_type="worker"),
++            SubAgentSpec(name="reviewer", sub_agent_type="worker"),
++        ],
++        language="zh-CN",
++    )
++
++
++def build_team_spec(cfg: AppConfig) -> TeamAgentSpec:
++    return TeamAgentSpec(
++        team_name="research-report-team",
++        display_name="研究报告协作团队",
++        agents={
++            "coordinator": build_coordinator_spec(cfg),
++            "researcher": build_researcher_spec(cfg),
++            "writer": build_writer_spec(cfg),
++            "reviewer": build_reviewer_spec(cfg),
++        },
++        lifecycle="default",
++        enable_team_plan=True,                  # 启用团队计划
++        teammate_mode="build_mode",
++        spawn_mode="inprocess",
++        model_pool=[
++            build_model_pool_entry(cfg, model_id="worker-model"),
++            build_model_pool_entry(cfg, strong=True, model_id="leader-model"),
++        ],
++        model_pool_strategy="by_model_name",
++        dispatch_mode="scheduled",              # Leader 调度模式
++        enable_task_verification=False,
++        verify_vote_threshold=0.5,
++        default_max_review_rounds=3,
++        review_stall_timeout=1200,
++        stale_claim_idle_timeout=1200,
++        stale_pending_idle_timeout=1800,
++        predefined_members=[
++            TeamMemberSpec(
++                member_name="coordinator",
++                display_name="项目协调人",
++                desc="负责任务拆解、进度协调和最终交付",
++                role_type=TeamRole.LEADER,
++            ),
++            TeamMemberSpec(
++                member_name="researcher",
++                display_name="行业研究员",
++                desc="负责资料收集和大纲编写",
++                role_type=TeamRole.TEAMMATE,
++            ),
++            TeamMemberSpec(
++                member_name="writer",
++                display_name="报告撰写者",
++                desc="负责根据大纲撰写正文",
++                role_type=TeamRole.TEAMMATE,
++            ),
++            TeamMemberSpec(
++                member_name="reviewer",
++                display_name="质量评审专家",
++                desc="负责评审报告质量和提出修改建议",
++                role_type=TeamRole.TEAMMATE,
++            ),
++        ],
++        external_cli_agents=[],
++        tiny_agents={},
++        metadata={"demo": True, "scenario": "multi_agent_research"},
++        enable_hitt=False,
++        expose_human_agents_to_teammates=False,
++        enable_bridge=False,
++        enable_swarmflow=True,                      # 启用团队工作流
++        swarmflow_concurrency=build_concurrency_limits(),
++        enable_permissions=False,
++        language="zh-CN",
++        worktree=None,
++        workspace=None,
++        team_mode="predefined",
++    )
++
++
++# ============= Mock 执行 =============
++
++@dataclass
++class MockPipelineState:
++    topic: str
++    outline: dict = field(default_factory=dict)
++    draft: str = ""
++    reviews: list[dict] = field(default_factory=list)
++    final_report: str = ""
++    rounds: int = 0
++    passed: bool = False
++
++
++def mock_researcher(topic: str) -> dict:
++    return {
++        "topic": topic,
++        "chapters": [
++            {
++                "title": "第一章 宏观背景：AI Agent 的崛起",
++                "points": [
++                    "大模型能力跃升驱动 Agent 从概念走向落地",
++                    "2025-2026 年企业级 Agent 投资增速超过 120%",
++                    "中国政策：「人工智能+」行动持续加码",
++                ],
++                "sources": ["IDC China 2026H1 报告", "工信部公开政策文件"],
++            },
++            {
++                "title": "第二章 落地机遇：效率提升与业务创新",
++                "points": [
++                    "客服、销售、HR 等场景率先大规模落地",
++                    "知识密集型岗位（研发、财务、法务）增量需求旺盛",
++                    "Agent 与 RPA、低代码平台融合催生新应用",
++                ],
++                "sources": ["Gartner Top 10 Tech", "华为云企业调研报告"],
++            },
++            {
++                "title": "第三章 核心挑战：技术、安全与组织",
++                "points": [
++                    "幻觉与可靠性：金融医疗等高风险场景落地难",
++                    "数据安全与合规：私有化部署和本地化推理需求激增",
++                    "组织阻力：员工技能断层 + 业务流程再造阵痛",
++                    "ROI 难量化：中短期投入产出比成为采购瓶颈",
++                ],
++                "sources": ["信通院白皮书", "德勤 2026 CIO 调研"],
++            },
++            {
++                "title": "第四章 典型案例与最佳实践",
++                "points": [
++                    "金融行业：智能投研与合规审查双轮驱动",
++                    "制造行业：质检 Agent + 工业大脑降低缺陷率 40%",
++                    "互联网行业：用户运营 Agent 助力转化率提升",
++                ],
++                "sources": ["公开客户案例", "行业技术大会演讲资料"],
++            },
++            {
++                "title": "第五章 未来展望与行动建议",
++                "points": [
++                    "2026 H2：开源 Agent 框架成熟度显著提升",
++                    "国产化替代加速：大模型+Agent 全栈自主可控",
++                    "企业应优先从「高 ROI 小场景」切入，逐步扩展",
++                ],
++                "sources": ["艾瑞咨询趋势报告", "内部分析"],
++            },
++        ],
++    }
++
++
++def mock_writer(outline: dict) -> str:
++    md = [f"# {outline['topic']}", ""]
++    md.append("## 摘要")
++    md.append(
++        "本文聚焦 2026 年 AI Agent 在中国企业的落地现状，从宏观背景、机遇、"
++        "挑战、最佳实践与未来展望五个维度展开分析。研究显示，AI Agent 已从概念验证"
++        "阶段进入规模落地初期，企业在效率提升和业务创新上双重受益，但也面临可靠性、"
++        "合规性与组织适配等多重挑战，建议企业采用「小步快跑、场景切入」的策略。"
++    )
++    for i, ch in enumerate(outline["chapters"], 1):
++        md.append("")
++        md.append(f"## {ch['title']}")
++        body = f"本章围绕「{ch['title'].split(' ', 1)[-1]}」展开深入讨论。"
++        for p in ch["points"]:
++            body += f"首先，{p}。"
++        body += f"参考来源包括：{', '.join(ch['sources'])}。"
++        md.append(body)
++    md.append("")
++    md.append("## 结论与建议")
++    md.append(
++        "综合以上分析，AI Agent 在中国企业的落地正处于关键窗口期。"
++        "建议企业：1）组建跨职能的 Agent 推进小组；2）选择 1-2 个高 ROI 场景先行试点；"
++        "3）同步建设数据治理与安全合规体系；4）关注开源社区进展，避免供应商锁定。"
++    )
++    return "\n".join(md)
++
++
++def mock_reviewer(draft: str, round_idx: int) -> dict:
++    if round_idx == 1:
++        return {
++            "scores": {
++                "逻辑结构": 7, "数据支撑": 6, "论点深度": 7,
++                "语言表达": 8, "客观中立": 8, "可落地性": 6,
++            },
++            "overall_score": 7.0,
++            "pass": False,
++            "suggestions": [
++                "第三章「核心挑战」部分缺少具体数据，建议补充 2-3 个量化案例",
++                "第四章「典型案例」过于笼统，建议展开至少一个具体公司的实施细节",
++                "语言总体流畅，但第五章「展望」部分过于空泛，建议加入时间轴",
++            ],
++        }
++    # round 2 通过
++    return {
++        "scores": {
++            "逻辑结构": 9, "数据支撑": 8, "论点深度": 8,
++            "语言表达": 9, "客观中立": 8, "可落地性": 9,
++        },
++        "overall_score": 8.5,
++        "pass": True,
++        "suggestions": [
++            "可在附录中补充一份「企业 Agent 落地自查清单」提升实用性",
++            "建议封面加一张市场规模预测图，便于汇报展示",
++        ],
++    }
++
++
++def mock_pipeline(topic: str) -> str:
++    state = MockPipelineState(topic=topic)
++    steps = []
++    steps.append("=" * 60)
++    steps.append("🏁 【Mock】多 Agent 研究报告协作流水线启动")
++    steps.append(f"📌 主题: {topic}")
++    steps.append("=" * 60)
++
++    # Step 1 研究员出大纲
++    steps.append("\n👩‍🔬 [Worker: Researcher] 正在撰写研究大纲...")
++    state.outline = mock_researcher(topic)
++    steps.append(f"✅ 大纲完成，共 {len(state.outline['chapters'])} 个章节")
++    for ch in state.outline["chapters"]:
++        steps.append(f"   - {ch['title']} ({len(ch['points'])} 个要点)")
++
++    # Step 2 写手撰写初稿
++    steps.append("\n✍️  [Worker: Writer] 根据大纲撰写初稿...")
++    state.draft = mock_writer(state.outline)
++    steps.append(f"✅ 初稿完成，字数约 {len(state.draft)} 字符")
++
++    # Step 3 评审循环
++    for r in range(1, 3):
++        state.rounds = r
++        steps.append(f"\n🔍 [Worker: Reviewer] 第 {r} 轮评审...")
++        review = mock_reviewer(state.draft, r)
++        state.reviews.append(review)
++        avg = review["overall_score"]
++        steps.append(f"   综合评分: {avg}/10 {'✅ 通过' if review['pass'] else '❌ 未通过'}")
++        steps.append(f"   各维度分数: {review['scores']}")
++        for s in review["suggestions"]:
++            steps.append(f"   📝 修改建议: {s}")
++        if review["pass"]:
++            state.passed = True
++            state.final_report = state.draft
++            break
++        steps.append("   退回 Writer 修订...")
++        state.draft += "\n\n> [修订补充] 根据评审意见补充了量化数据和案例细节。"
++    else:
++        state.final_report = state.draft
++        steps.append("\n⚠️ 达到最大修订轮次，交付当前版本。")
++
++    # Step 4 Leader 汇总交付
++    steps.append("\n" + "=" * 60)
++    steps.append("👩‍💼 [Leader: Coordinator] 交付最终成果")
++    steps.append(f"   - 修改轮次: {state.rounds} 轮")
++    steps.append(f"   - 最终综合评分: {state.reviews[-1]['overall_score']}/10")
++    steps.append(f"   - 通过状态: {'✅ 通过' if state.passed else '⚠️ 有条件通过'}")
++    steps.append("")
++    steps.append("📄 最终报告（节选前 1200 字）：")
++    steps.append("-" * 60)
++    steps.append(state.final_report[:1200] + ("..." if len(state.final_report) > 1200 else ""))
++    steps.append("=" * 60)
++    steps.append("注：以上为 Mock 执行流程。去掉 --mock 并配置强模型后，将由 4 个 Agent 实际协作完成。")
++    return "\n".join(steps)
++
++
++# ============= 真实执行 =============
++
++async def run_real(cfg: AppConfig, topic: str, max_rounds: int) -> str:
++    print(f"🔧 构建多 Agent 团队 (Leader + 3 Workers)...")
++    team = TeamAgent(spec=build_team_spec(cfg))
++
++    print("🚀 启动所有 Agent...")
++    for agent_name in ["coordinator", "researcher", "writer", "reviewer"]:
++        await team.start_agent(agent_name)
++
++    query = (
++        f"请组织团队完成一份研究报告，主题：{topic}。\n"
++        f"最多允许 {max_rounds} 轮修改。请按以下流程执行：\n"
++        "1) Researcher 输出大纲 → 2) Writer 写初稿 → 3) Reviewer 评审\n"
++        "评审分数 < 8 则退回 Writer 修改。交付时请附上：大纲、修改轮次、最终综合评分。"
++    )
++    print(f"💬 下发任务给 Coordinator: {topic[:40]}...")
++    result = await team.invoke({"query": query}, session="research-team-001")
++
++    if isinstance(result, dict):
++        for key in ["response", "output", "answer", "final_output"]:
++            if key in result and result[key]:
++                return result[key] if isinstance(result[key], str) else json.dumps(result[key], ensure_ascii=False, indent=2)
++        return json.dumps(result, ensure_ascii=False, indent=2)
++    return str(result)
++
++
++async def run_team(cfg: AppConfig, topic: str, max_rounds: int) -> str:
++    if cfg.mock_mode:
++        print("⚠️  当前为 Mock 模式，演示完整 4 角色协作流水线。")
++        return mock_pipeline(topic)
++    return await run_real(cfg, topic, max_rounds)
++
++
++def main():
++    parser = argparse.ArgumentParser(description="Demo 4: 多智能体协作 (研究报告流水线)")
++    parser.add_argument("--topic", "-t", default=DEFAULT_TOPIC, help="研究主题")
++    parser.add_argument("--max-rounds", "-r", type=int, default=2, help="最大修改轮次")
++    parser.add_argument("--mock", action="store_true", help="Mock 模式")
++    args = parser.parse_args()
++
++    cfg = load_config(mock_mode=args.mock)
++    if not cfg.mock_mode and not cfg.api_key:
++        print("❌ 未检测到 MODEL_API_KEY，自动切换到 --mock 模式")
++        cfg.mock_mode = True
++
++    print("=" * 60)
++    print("👥 Demo 4: 多智能体协作（研究报告流水线）")
++    print(f"🎭 角色: Coordinator(Leader) | Researcher | Writer | Reviewer")
++    print(f"📚 主题: {args.topic}")
++    print(f"🔄 最大修改轮次: {args.max_rounds}")
++    print("=" * 60)
++
++    output = asyncio.run(run_team(cfg, args.topic, args.max_rounds))
++    print(output)
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/demos/05-memory-enhanced-agent/README.md b/demos/05-memory-enhanced-agent/README.md
+new file mode 100644
+index 0000000..bc08470
+--- /dev/null
++++ b/demos/05-memory-enhanced-agent/README.md
+@@ -0,0 +1,35 @@
++# Demo 5: 记忆增强对话 Agent
++
++演示 agent-memory 长期记忆系统的核心能力：自动画像提取、多轮记忆、语义检索、Dreaming 离线巩固。
++
++## 演示能力
++
++- ✅ 5 类记忆自动提取（画像/语义/情景/变量/摘要）
++- ✅ 对话过程中自动写入记忆
++- ✅ 基于语义的历史记忆检索
++- ✅ Dreaming 离线记忆巩固（可选）
++- ✅ 记忆加密 + 并发安全（可选）
++
++## 记忆类型演示
++
++| 类型 | 示例触发语句 | 预期提取结果 |
++|------|-------------|-------------|
++| UserProfile | "我叫张三，喜欢打篮球，在北京工作" | 姓名=张三、爱好=篮球、地点=北京 |
++| SemanticMemory | "Python 的 GIL 是全局解释器锁" | 事实知识条目 |
++| EpisodicMemory | "昨天下午我和朋友在朝阳公园打了3小时羽毛球" | 时间+地点+事件条目 |
++| Variable | "我的邮箱是 zhangsan@example.com" | key=email, value=... |
++| Summary | 多轮对话自动 | 1-2 句对话摘要 |
++
++## 运行
++
++```bash
++# Mock 模式（展示记忆提取流程，无需任何外部依赖）
++python demos/05-memory-enhanced-agent/run.py --mock
++
++# 真实模式（需要 JiuwenMemory + LLM + Embedding API Key）
++pip install JiuwenMemory[sqlite,chromadb]
++python demos/05-memory-enhanced-agent/run.py \
++  --user-id user-zhangsan \
++  --scope-id my-demo-app \
++  --rounds 4
++```
+diff --git a/demos/05-memory-enhanced-agent/run.py b/demos/05-memory-enhanced-agent/run.py
+new file mode 100644
+index 0000000..68a6838
+--- /dev/null
++++ b/demos/05-memory-enhanced-agent/run.py
+@@ -0,0 +1,402 @@
++"""
++Demo 5: 记忆增强对话 Agent
++
++演示：
++- 对话 → 自动提取 5 类记忆（UserProfile / Semantic / Episodic / Variable / Summary）
++- 基于语义检索历史记忆 → 注入到当前对话上下文
++- Dreaming 后台离线巩固（可选）
++"""
++from __future__ import annotations
++
++import argparse
++import asyncio
++import json
++import os
++import sys
++from dataclasses import dataclass, field
++from datetime import datetime, timedelta
++from pathlib import Path
++from typing import Any
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT / "src"))
++
++from common.config import AppConfig, load_config
++
++# ============================================================
++# 对话剧本：按顺序触发 5 类记忆提取
++# ============================================================
++
++SCRIPTED_DIALOGUE = [
++    {
++        "user": "你好，我叫张三。我在北京工作，是一名后端工程师，平时喜欢打篮球和看科幻电影。",
++        "expect_memory_types": ["UserProfile"],
++        "note": "自我介绍 → 触发 UserProfile 提取（姓名、职业、地点、爱好）",
++    },
++    {
++        "user": "小知识：Python 里的 list 是动态数组，append 操作平均时间复杂度是 O(1)，但 insert(0,x) 是 O(n)。",
++        "expect_memory_types": ["SemanticMemory"],
++        "note": "陈述客观知识 → 触发 SemanticMemory 提取",
++    },
++    {
++        "user": "昨天下午 3 点我和同事李四在公司附近的朝阳公园打了两个小时羽毛球，最后我们 21 比 18 险胜。",
++        "expect_memory_types": ["EpisodicMemory"],
++        "note": "带时间地点人物的事件 → 触发 EpisodicMemory 提取",
++    },
++    {
++        "user": "对了，我的邮箱是 zhangsan.dev@example.com，工号是 SRE-2023-0891，常用 SSH key 存在 ~/.ssh/id_ed25519.pub。",
++        "expect_memory_types": ["Variable"],
++        "note": "结构化键值对信息 → 触发 Variable 提取",
++    },
++]
++
++RETRIEVAL_QUERY = "你知道我叫什么名字吗？还有我喜欢什么运动？能否也说说 Python list 的性能特点？"
++
++
++# ============================================================
++# Mock 状态与流程
++# ============================================================
++
++@dataclass
++class MockMemoryStore:
++    user_profile: list[str] = field(default_factory=list)
++    semantic_memory: list[str] = field(default_factory=list)
++    episodic_memory: list[str] = field(default_factory=list)
++    variables: dict[str, str] = field(default_factory=dict)
++    summaries: list[str] = field(default_factory=list)
++
++    def describe(self) -> str:
++        lines = ["📦 当前记忆存储概览:"]
++        lines.append(f"  👤 UserProfile  ({len(self.user_profile)} 条): " + "；".join(self.user_profile))
++        lines.append(f"  🧠 SemanticMemory ({len(self.semantic_memory)} 条): " + "；".join(self.semantic_memory))
++        lines.append(f"  📅 EpisodicMemory ({len(self.episodic_memory)} 条): " + "；".join(self.episodic_memory))
++        lines.append(f"  🔖 Variables      ({len(self.variables)} 个): " + json.dumps(self.variables, ensure_ascii=False))
++        lines.append(f"  📝 Summary        ({len(self.summaries)} 条): " + "；".join(self.summaries))
++        return "\n".join(lines)
++
++
++def _today_offset(days: int) -> str:
++    return (datetime.now() + timedelta(days=days)).strftime("%Y-%m-%d")
++
++
++def mock_extract(user_utterance: str, store: MockMemoryStore) -> dict[str, list[str]]:
++    """模拟 LLM 提取 5 类记忆"""
++    extracted: dict[str, list[str]] = {
++        "UserProfile": [],
++        "SemanticMemory": [],
++        "EpisodicMemory": [],
++        "Variable": [],
++        "Summary": [],
++    }
++    u = user_utterance
++
++    # UserProfile
++    if "张三" in u:
++        extracted["UserProfile"].append("用户姓名是张三")
++    if "北京" in u and "工作" in u:
++        extracted["UserProfile"].append("用户在北京工作")
++    if "后端工程师" in u:
++        extracted["UserProfile"].append("用户职业是后端工程师")
++    if "打篮球" in u:
++        extracted["UserProfile"].append("用户爱好打篮球")
++    if "科幻电影" in u:
++        extracted["UserProfile"].append("用户爱好是看科幻电影")
++
++    # SemanticMemory
++    if "Python" in u and ("list" in u or "GIL" in u or "append" in u):
++        extracted["SemanticMemory"].append(
++            "Python list 是动态数组，append 平均 O(1)，insert(0,x) 为 O(n)"
++        )
++
++    # EpisodicMemory
++    if "昨天" in u and "朝阳公园" in u:
++        extracted["EpisodicMemory"].append(
++            f"{_today_offset(-1)} 下午15:00，用户张三和同事李四"
++            f"在朝阳公园打了 2 小时羽毛球，最终比分 21:18 获胜"
++        )
++
++    # Variable
++    if "zhangsan.dev@example.com" in u:
++        extracted["Variable"].append("email = zhangsan.dev@example.com")
++        store.variables["email"] = "zhangsan.dev@example.com"
++    if "SRE-2023-0891" in u:
++        extracted["Variable"].append("employee_id = SRE-2023-0891")
++        store.variables["employee_id"] = "SRE-2023-0891"
++
++    # Summary
++    if extracted["UserProfile"] or extracted["SemanticMemory"] or extracted["EpisodicMemory"]:
++        summary_parts = []
++        if extracted["UserProfile"]:
++            summary_parts.append(f"用户自我介绍：{extracted['UserProfile'][0]}")
++        if extracted["SemanticMemory"]:
++            summary_parts.append(f"分享知识点：{extracted['SemanticMemory'][0][:40]}...")
++        if extracted["EpisodicMemory"]:
++            summary_parts.append(f"事件回忆：{extracted['EpisodicMemory'][0][:30]}...")
++        extracted["Summary"] = ["；".join(summary_parts)] if summary_parts else []
++
++    # 写入 store
++    store.user_profile.extend(extracted["UserProfile"])
++    store.semantic_memory.extend(extracted["SemanticMemory"])
++    store.episodic_memory.extend(extracted["EpisodicMemory"])
++    store.summaries.extend(extracted["Summary"])
++
++    return extracted
++
++
++def mock_semantic_search(query: str, store: MockMemoryStore, topk: int = 5) -> list[tuple[str, float]]:
++    """模拟语义检索（基于关键词做伪相关性打分）"""
++    all_items = []
++    for s in store.user_profile:
++        all_items.append(("UserProfile", s))
++    for s in store.semantic_memory:
++        all_items.append(("SemanticMemory", s))
++    for s in store.episodic_memory:
++        all_items.append(("EpisodicMemory", s))
++    q_kw = [w for w in ["张三", "名字", "篮球", "运动", "Python", "list", "性能", "北京", "爱好"] if w in query]
++    scored = []
++    for t, c in all_items:
++        score = 0.0
++        for kw in q_kw:
++            if kw in c:
++                score += 0.3
++        if score > 0:
++            scored.append((f"[{t}] {c}", round(min(score, 1.0), 2)))
++    scored.sort(key=lambda x: x[1], reverse=True)
++    return scored[:topk]
++
++
++def mock_dreaming(store: MockMemoryStore) -> list[str]:
++    """模拟 Dreaming 离线巩固：合并重复、提炼抽象知识"""
++    new_memories = []
++    if "用户姓名是张三" in store.user_profile and "用户在北京工作" in store.user_profile:
++        new_mem = "UserProfile(由Dreaming巩固)：张三是一名在北京工作的后端工程师，爱好篮球和科幻电影"
++        new_memories.append(new_mem)
++        # 合并（移除被替代的）
++        for old in ["用户姓名是张三", "用户在北京工作", "用户职业是后端工程师", "用户爱好打篮球", "用户爱好是看科幻电影"]:
++            if old in store.user_profile:
++                store.user_profile.remove(old)
++        store.user_profile.append("【巩固后】张三：北京的后端工程师，爱好篮球/科幻电影")
++    return new_memories
++
++
++# ============================================================
++# Mock 主流程
++# ============================================================
++
++def run_mock_pipeline(user_id: str, scope_id: str, rounds: int) -> str:
++    store = MockMemoryStore()
++    log: list[str] = []
++
++    log.append("=" * 60)
++    log.append("🧠 Demo 5: 记忆增强 Agent (Mock 模式)")
++    log.append(f"   user_id={user_id}  scope_id={scope_id}  对话轮次={rounds}")
++    log.append("=" * 60)
++
++    # Step 1: 剧本化对话，逐轮写入记忆
++    log.append("\n📥 第一阶段：多轮对话 → 自动提取记忆写入")
++    log.append("-" * 60)
++    for i, turn in enumerate(SCRIPTED_DIALOGUE[:max(1, rounds)], 1):
++        log.append(f"\n🔹 第 {i} 轮对话")
++        log.append(f"   用户: {turn['user']}")
++        log.append(f"   💡 说明: {turn['note']}")
++        extracted = mock_extract(turn["user"], store)
++        any_ex = sum(len(v) for v in extracted.values())
++        log.append(f"   📝 提取结果 (共 {any_ex} 条):")
++        for mt, items in extracted.items():
++            if items:
++                log.append(f"     ➕ {mt}:")
++                for item in items:
++                    log.append(f"        · {item}")
++        log.append(f"   🤖 Mock 回复: 好的，我已经记住了！(已写入 {any_ex} 条记忆)")
++
++    # Step 2: 概览
++    log.append("\n" + store.describe())
++
++    # Step 3: 语义检索验证
++    log.append("\n🔍 第二阶段：语义检索历史记忆")
++    log.append("-" * 60)
++    log.append(f"   检索 Query: {RETRIEVAL_QUERY}")
++    hits = mock_semantic_search(RETRIEVAL_QUERY, store, topk=5)
++    log.append(f"   命中 {len(hits)} 条相关记忆 (Top5):")
++    for rank, (content, score) in enumerate(hits, 1):
++        log.append(f"     {rank}. score={score:.2f}  {content}")
++
++    # Step 4: Agent 结合检索回答
++    log.append("\n💬 使用检索到的记忆生成回答：")
++    log.append("-" * 60)
++    has_name = any("张三" in h[0] for h in hits)
++    has_bball = any("篮球" in h[0] for h in hits)
++    has_py = any("Python" in h[0] and "list" in h[0] for h in hits)
++    answer_parts = []
++    if has_name:
++        answer_parts.append("你好张三！记得你叫张三 ✅")
++    if has_bball:
++        answer_parts.append("你喜欢的运动是打篮球 ✅")
++    if has_py:
++        answer_parts.append(
++            "关于 Python list 的性能：list 是动态数组，append() 平均 O(1)，"
++            "但在头部 insert(0,x) 需要移动所有元素，所以是 O(n) ✅"
++        )
++    if not answer_parts:
++        answer_parts.append("抱歉，未能从记忆中检索到相关信息。")
++    log.append("   " + "\n   ".join(answer_parts))
++
++    # Step 5: Dreaming 离线巩固
++    log.append("\n🌙 第三阶段：Dreaming 离线记忆巩固 (后台异步)")
++    log.append("-" * 60)
++    consolidated = mock_dreaming(store)
++    if consolidated:
++        log.append("   ✨ 本轮巩固生成的抽象知识:")
++        for m in consolidated:
++            log.append(f"      · {m}")
++    else:
++        log.append("   (此轮无可巩固的新增记忆)")
++    log.append("\n" + store.describe())
++
++    log.append("\n" + "=" * 60)
++    log.append("✅ Mock 记忆增强流程完成！")
++    log.append("   真实模式下：")
++    log.append("   · 记忆提取由 LLM 实际调用 agent-memory 的 add_messages() 完成")
++    log.append("   · 语义检索由 embedding 模型 + 向量数据库 (Chroma/Milvus) 完成")
++    log.append("   · Dreaming 是独立后台定时任务，逐页扫描历史会话重放提取")
++    log.append("=" * 60)
++    return "\n".join(log)
++
++
++# ============================================================
++# 真实模式：使用 JiuwenMemory
++# ============================================================
++
++async def run_real_pipeline(cfg: AppConfig, user_id: str, scope_id: str, rounds: int) -> str:
++    try:
++        from memory_core import LongTermMemory
++        from memory_core.config.config import (
++            MemoryEngineConfig, MemoryScopeConfig, AgentMemoryConfig,
++        )
++        from foundation.llm.schema.config import ModelClientConfig, ModelRequestConfig
++        from foundation.llm import UserMessage
++        from foundation.store.kv.in_memory_kv_store import InMemoryKVStore
++        from foundation.store.db.default_db_store import DefaultDbStore
++        from foundation.store.vector.chroma_vector_store import ChromaVectorStore
++        from retrieval.embedding.api_embedding import APIEmbedding
++        from retrieval.common.config import EmbeddingConfig
++        from sqlalchemy.ext.asyncio import create_async_engine
++        import tempfile
++    except ImportError as e:
++        return (
++            "❌ 缺少 JiuwenMemory 依赖。请先安装：\n"
++            "   pip install JiuwenMemory[sqlite,chromadb]\n"
++            f"   原始错误: {e}\n"
++            "   或者使用 --mock 模式演示流程"
++        )
++
++    if not cfg.embed_api_key:
++        return "❌ 真实模式需要配置 EMBED_API_KEY（用于向量化），或使用 --mock 模式。"
++
++    print("🔧 初始化 LongTermMemory (KV+SQLite+Chroma)...")
++    memory = LongTermMemory()
++
++    mcc = ModelClientConfig(
++        client_provider=cfg.provider,
++        api_key=cfg.api_key,
++        api_base=cfg.api_base,
++        verify_ssl=False,
++    )
++    mrc = ModelRequestConfig(model=cfg.model_name)
++    ec = EmbeddingConfig(
++        model_name=cfg.embed_model_name or "BAAI/bge-m3",
++        base_url=cfg.embed_api_base or cfg.api_base,
++        api_key=cfg.embed_api_key or cfg.api_key,
++    )
++
++    await memory.register_store(
++        kv_store=InMemoryKVStore(),
++        db_store=DefaultDbStore(create_async_engine("sqlite+aiosqlite:///:memory:")),
++        vector_store=ChromaVectorStore(persist_directory=tempfile.mkdtemp()),
++        embedding_model=APIEmbedding(config=ec),
++    )
++    memory.set_config(MemoryEngineConfig(
++        default_model_cfg=mrc,
++        default_model_client_cfg=mcc,
++    ))
++    await memory.set_scope_config(scope_id, MemoryScopeConfig(
++        model_cfg=mrc,
++        model_client_cfg=mcc,
++        embedding_cfg=ec,
++    ))
++
++    amc = AgentMemoryConfig(
++        enable_long_term_mem=True,
++        enable_user_profile=True,
++        enable_semantic_memory=True,
++        enable_episodic_memory=True,
++        enable_summary_memory=True,
++    )
++
++    output = ["=" * 60, f"🧠 真实模式: user={user_id} scope={scope_id}", "=" * 60]
++
++    # 写入对话
++    for i, turn in enumerate(SCRIPTED_DIALOGUE[:max(1, rounds)], 1):
++        output.append(f"\n🔹 第 {i} 轮: {turn['note']}")
++        output.append(f"   用户: {turn['user'][:60]}...")
++        try:
++            res = await memory.add_messages(
++                messages=[UserMessage(content=turn["user"])],
++                agent_config=amc,
++                user_id=user_id,
++                scope_id=scope_id,
++                session_id=f"sess-{i}",
++            )
++            output.append(f"   ✅ UserProfile: {[m.content[:40] for m in res.user_profile]}")
++            output.append(f"   ✅ Semantic:    {[m.content[:40] for m in res.semantic_memory]}")
++            output.append(f"   ✅ Episodic:    {[m.content[:40] for m in res.episodic_memory]}")
++            output.append(f"   ✅ Summary:     {[s.summary[:40] for s in res.summary]}")
++        except Exception as e:
++            output.append(f"   ⚠️  写入失败 (可能 LLM API 返回异常): {e}")
++
++    # 检索
++    output.append(f"\n🔍 语义检索 query={RETRIEVAL_QUERY[:40]}...")
++    try:
++        hits = await memory.search_user_mem(
++            query=RETRIEVAL_QUERY, num=5, user_id=user_id, scope_id=scope_id,
++        )
++        for h in hits:
++            output.append(f"   · score={h.score:.2f} [{h.mem_info.type_name}] {h.mem_info.content[:60]}")
++    except Exception as e:
++        output.append(f"   ⚠️  检索失败: {e}")
++
++    try:
++        vars_ = await memory.get_variables(user_id=user_id, scope_id=scope_id)
++        output.append(f"\n🔖 Variables: {vars_}")
++    except Exception as e:
++        output.append(f"   ⚠️  变量读取失败: {e}")
++
++    output.append("\n✅ 真实模式运行完毕（如需启用 Dreaming，请参考 JiuwenMemory 的 start_dreaming() API）")
++    return "\n".join(output)
++
++
++async def run_memory(cfg: AppConfig, user_id: str, scope_id: str, rounds: int) -> str:
++    if cfg.mock_mode:
++        return run_mock_pipeline(user_id, scope_id, rounds)
++    return await run_real_pipeline(cfg, user_id, scope_id, rounds)
++
++
++def main():
++    parser = argparse.ArgumentParser(description="Demo 5: 记忆增强对话 Agent")
++    parser.add_argument("--user-id", default="user-zhangsan", help="用户 ID")
++    parser.add_argument("--scope-id", default="demo-app", help="Scope ID（多应用隔离）")
++    parser.add_argument("--rounds", type=int, default=4, help="运行多少轮剧本对话（1-4）")
++    parser.add_argument("--mock", action="store_true", help="Mock 模式")
++    args = parser.parse_args()
++
++    cfg = load_config(mock_mode=args.mock)
++    if not cfg.mock_mode and (not cfg.api_key or not cfg.embed_api_key):
++        print("⚠️  真实模式需要 LLM + Embedding API Key，自动切换到 --mock 模式")
++        cfg.mock_mode = True
++
++    output = asyncio.run(run_memory(cfg, args.user_id, args.scope_id, args.rounds))
++    print(output)
++
++
++if __name__ == "__main__":
++    main()
+diff --git "a/docs/01-\346\212\200\346\234\257\346\200\273\347\273\223\346\212\245\345\221\212.md" "b/docs/01-\346\212\200\346\234\257\346\200\273\347\273\223\346\212\245\345\221\212.md"
+new file mode 100644
+index 0000000..ecafb90
+--- /dev/null
++++ "b/docs/01-\346\212\200\346\234\257\346\200\273\347\273\223\346\212\245\345\221\212.md"
+@@ -0,0 +1,337 @@
++# openJiuwen-ai 技术总结报告
++
++> 报告生成时间：2026-08-01
++> 分析范围：openJiuwen-ai GitHub 组织下所有公开仓库
++
++---
++
++## 一、项目概览
++
++### 1.1 项目定位
++
++**openJiuwen** 是一个开源的生产级 AI Agent 平台，致力于提供灵活、强大且易用的 AI Agent 开发与运行能力。其核心理念是：
++
++- **开箱即用**：提供丰富的预构建组件和场景化 Agent 应用
++- **工程化落地**：覆盖从开发、运行到部署运维的完整生命周期
++- **模块化设计**：各仓库可独立演进，也可组合使用
++- **商用级可靠**：面向企业级应用，支持多租户、弹性扩缩容等生产特性
++
++### 1.2 组织仓库全景
++
++| 层级 | 仓库名称 | 核心定位 | 主要语言 | 成熟度 |
++|------|---------|---------|---------|--------|
++| **DeepAgents 应用层** | jiuwenswarm | 多智能体协同框架与旗舰应用（AI管家 JiuwenClaw） | Python | ⭐⭐⭐⭐⭐ |
++| | jiuwensymbiosis | 具身智能 Agent 框架（机械臂控制） | Python | ⭐⭐⭐⭐ |
++| | deepsearch | 知识增强深度检索与研究 Agent | Python | ⭐⭐⭐⭐⭐ |
++| **SkillHub 技能层** | skillhub | Skill 托管与分发平台 | Python + React | ⭐⭐⭐⭐ |
++| **Studio 开发层** | agent-studio | 一站式可视化 Agent 开发平台 | React + Python | ⭐⭐⭐⭐ |
++| **Framework 框架层** | agent-core | Python Agent SDK（核心框架） | Python | ⭐⭐⭐⭐⭐ |
++| | agent-core-java | Java Agent SDK | Java | ⭐⭐⭐ |
++| | agent-memory | Agent 长期记忆系统 | Python | ⭐⭐⭐⭐⭐ |
++| **Runtime 运行层** | agent-runtime | Python Agent 分布式运行时 | Python | ⭐⭐⭐⭐ |
++| | agent-runtime-java | Java Agent 运行时（Spring Boot） | Java | ⭐⭐⭐ |
++| | agent-protocol | Agent 互操作协议 SDK（MCP/A2A） | C++ | ⭐⭐⭐ |
++| **Store 生态层** | agent-store | Agent 实现集合与模板 | 多语言 | ⭐⭐⭐ |
++
++---
++
++## 二、技术栈分析
++
++### 2.1 核心技术栈
++
++| 技术领域 | 选型 | 说明 |
++|---------|------|------|
++| **主语言** | Python 3.11+ / Java | Python 为主要生态，Java 提供企业级支持 |
++| **Web 框架** | FastAPI / Spring Boot | Runtime 层服务化基础 |
++| **LLM 接入** | 多模型供应商抽象 | 支持 OpenAI 兼容接口、华为云 MaaS、DashScope 等 |
++| **异步框架** | asyncio / aiohttp | 高性能异步 IO 与并行图执行 |
++| **数据持久化** | SQLite / PostgreSQL / MySQL / GaussDB | 多存储后端抽象 |
++| **向量存储** | ChromaDB / Milvus / GaussVector | 语义检索与记忆存储 |
++| **KV 存储** | Redis / InMemory / Shelve | 会话状态、分布式锁 |
++| **前端框架** | React 18 + Vite + MUI | Studio 与 SkillHub 前端 |
++| **工作流编排** | 自研图执行引擎 + FlowGram | DAG 工作流可视化 |
++| **部署模式** | Subprocess / Docker / Kubernetes | 运行时多策略部署 |
++| **协议支持** | MCP (Model Context Protocol) / A2A (Agent-to-Agent) | 标准化互操作 |
++
++### 2.2 关键依赖库
++
++```
++openjiuwen 核心依赖：
++├── pydantic / pydantic-settings    # 数据验证与配置管理
++├── sqlalchemy + alembic           # ORM 与数据库迁移
++├── httpx + aiohttp                # 异步 HTTP 客户端
++├── openai + dashscope             # LLM 供应商 SDK
++├── fastapi + uvicorn              # 服务化接口
++├── redis + fakeredis              # 缓存与状态管理
++├── mcp + fastmcp                  # MCP 协议支持
++├── transformers + tokenizers      # 本地模型与 Token 处理
++├── pymilvus + chromadb            # 向量数据库接入
++├── pandas + numpy                 # 数据处理
++├── rich + typer + click           # CLI 与终端输出
++└── loguru + python-json-logger    # 日志框架
++```
++
++---
++
++## 三、核心能力总结
++
++### 3.1 Agent 编排能力
++
++#### 3.1.1 ReAct Agent（推理-行动循环）
++
++基于 ReAct (Reasoning + Action) 规划范式：
++- **思考 → 行动 → 观察** 循环迭代
++- 动态决策能力，支持策略自调整
++- 多轮推理与自我纠错
++- 适用于需要复杂推理和策略调整的开放场景
++
++#### 3.1.2 Workflow Agent（工作流编排）
++
++面向多步骤任务的流程自动化：
++- **DAG 有向无环图** 执行模型
++- 组件化设计：Start → LLMComponent → ToolComponent → End
++- 支持流式值传递、动态跳转、状态中断恢复
++- 多工作流会话内切换与检查点恢复
++- 适用于任务结构清晰、可分解为多步骤的标准化场景
++
++#### 3.1.3 高性能执行引擎
++
++- **异步并行图执行器**：组件并发执行、异步 IO 处理
++- **结构化上下文管理**：支持跨组件数据流转
++- **流式处理**：组件间流式输出与传输
++- **断点恢复**：工作流执行状态持久化与恢复
++
++### 3.2 记忆系统能力（agent-memory）
++
++#### 五类记忆自动提取
++
++| 记忆类型 | 提取内容 | 典型用途 |
++|---------|---------|---------|
++| **UserProfile** | 用户画像：身份、兴趣偏好、人际关系、资产 | 个性化回复、偏好记忆 |
++| **SemanticMemory** | 语义知识：无明确时间关联的事实/概念 | 知识库积累、事实查询 |
++| **EpisodicMemory** | 情景记忆：有明确时间戳的事件记录 | 历史回溯、行为分析 |
++| **Variable** | 变量记忆：结构化键值对 | 配置存储、状态传递 |
++| **Summary** | 摘要记忆：对话内容自动总结 | 上下文压缩、快速回顾 |
++
++#### 核心特性
++
++- **Dreaming 离线记忆巩固**：后台周期性扫描会话，提炼持久知识
++- **向量语义检索**：跨记忆类型统一搜索，相似度阈值过滤
++- **冲突检测与更新**：写入前语义冲突检测，避免记忆矛盾
++- **AES-GCM 加密存储**：敏感数据自动加密保护
++- **分布式锁机制**：并发写入数据一致性保障
++- **多存储后端**：KV/Vector/SQL/Message 四套抽象接口
++- **MemoryProvider 扩展**：支持 Mem0、AgentArts 等第三方集成
++
++### 3.3 多智能体协同（jiuwenswarm）
++
++#### JiuwenClaw AI 管家特性
++
++- **Skill 自演进**：出错或用户不满时自动优化相关 Skill
++- **多渠道接入**：Web 前端、华为小艺、飞书等
++- **定时任务心跳**：计划任务自动唤醒执行
++- **上下文压缩卸载**：长对话智能摘要与恢复
++- **浏览器自动化**：内置网页浏览与操作能力
++- **数据主权**：自托管部署，完全本地化
++
++#### 多 Agent 架构模式
++
++- **Sub-Agent 编排**：顶层 Agent 调度多个子 Agent（如左右机械臂）
++- **Skill 文档驱动**：SKILL.md 标准化执行步骤，保证可审计可复现
++- **反馈闭环**：任务中断、需求变更智能重规划
++
++### 3.4 具身智能能力（jiuwensymbiosis）
++
++#### Capability Mixin 硬件解耦架构
++
++```
++硬件适配器层
++    ↓
++能力 Mixin 层（MotionMixin / SuctionMixin / GripperMixin / VisionMixin）
++    ↓
++工具生成层（@robot_tool 自动转 LLM Tool）
++    ↓
++安全策略层（SafetyRail / RecoveryRail / VisualFeedbackRail）
++    ↓
++Agent 层（RobotSession + build_robot_agent）
++```
++
++- **硬件无关**：SCARA/6-DoF/吸盘/夹爪 统一适配
++- **三层安全护栏**：边界拦截 + 异常自恢复 + 视觉验证
++- **视觉闭环**：腕部相机反投影 + 侧车感知服务
++- **模板化移植**：6 文件模板接入新硬件
++
++### 3.5 深度检索研究能力（deepsearch）
++
++五大核心模块协同：
++
++```
++管理器 (Manager)
++    ↓
++查询规划 (Query Planner) → 意图识别 / 任务分解 / 查询改写
++    ↓
++知识检索 (Knowledge Retriever) → 关键词/向量/图谱融合检索 + 联网搜索
++    ↓
++理解分析 (Understanding) → 结果评估 / 精炼 / 融合
++    ↓
++结果生成 (Generator) → 报告生成 / 溯源标注 / 可视化
++```
++
++- **样例报告生成**：支持 Markdown/HTML/Word/PDF 模板提取
++- **片段级溯源**：内容逐句引用验证，可信度标注
++- **人机协同交互**：规划阶段自然语言反馈修正
++- **图文并茂输出**：支持图表可视化报告生成
++
++### 3.6 分布式运行时（agent-runtime）
++
++#### 部署策略
++
++| 策略 | 隔离级别 | 适用场景 |
++|------|---------|---------|
++| **subprocess** | 进程级隔离 | 开发测试、小规模部署 |
++| **docker** | 容器级隔离 | 生产环境、中等规模 |
++| **k8s** | Pod 级隔离 | 大规模集群、弹性伸缩 |
++
++#### 服务化能力
++
++- 统一 REST API：`/deploy` `/list` `/delete` `/health`
++- Agent 标准端点：`/query`（流式） `/health` `/reset_conversation`
++- 多租户上下文注入：user_id / space_id 资源隔离
++- 与 agent-studio 无缝集成：一键发布、调试、下线
++
++### 3.7 协议互操作性（agent-protocol）
++
++- **MCP CPP SDK**：Model Context Protocol C++ 实现，工具调用标准化
++- **A2A CPP SDK**：Agent-to-Agent 通信协议，跨运行时协作
++- **A2X Registry**：Agent 服务注册与发现中心
++
++---
++
++## 四、设计理念与架构思想
++
++### 4.1 分层架构原则
++
++```
++┌─────────────────────────────────────────────────┐
++│  DeepAgents（场景化应用层）                      │
++│  JiuwenSwarm · Symbiosis · DeepSearch           │
++├─────────────────────────────────────────────────┤
++│  SkillHub（技能分发层）                          │
++│  Skill 发布 · 版本治理 · 检索下载                │
++├─────────────────────────────────────────────────┤
++│  Agent Studio（可视化开发层）                    │
++│  低代码编排 · Prompt 调优 · 在线调试             │
++├─────────────────────────────────────────────────┤
++│  Agent Framework（框架引擎层）                  │
++│  ReAct/Workflow · LLM/工具/检索 · 评测/记忆     │
++├─────────────────────────────────────────────────┤
++│  Agent Distributed Runtime（分布式运行层）      │
++│  多策略部署 · 多租户隔离 · 弹性扩缩容            │
++├─────────────────────────────────────────────────┤
++│  Agent System Service（系统服务层）              │
++│  安全沙箱 · 持久存储 · CLI · 消息总线            │
++└─────────────────────────────────────────────────┘
++```
++
++### 4.2 核心设计模式
++
++1. **模块化仓库 + 可组合生态**：各仓库独立演进，按需组合
++2. **多后端存储抽象**：Storage Provider 模式，灵活替换底层
++3. **配置驱动 + YAML 声明式**：硬件、Agent、工作流均可配置化
++4. **Mixin + Adapter 双重扩展**：能力组合 + 平台适配
++5. **安全前置（Security by Design）**：三层护栏、加密、沙箱隔离
++6. **协议标准化**：MCP/A2A 兼容，避免供应商锁定
++
++---
++
++## 五、能力边界与适用场景
++
++### 5.1 已验证能力 ✅
++
++| 场景 | 成熟度 | 代表实现 |
++|------|--------|---------|
++| 工作流驱动的业务自动化 | 高 | WorkflowAgent + Studio |
++| 开放域推理与工具调用 | 高 | ReActAgent + 多工具 |
++| 长期记忆与个性化交互 | 高 | agent-memory |
++| 深度研究报告生成 | 高 | deepsearch |
++| 个人 AI 管家应用 | 高 | jiuwenswarm / JiuwenClaw |
++| 机械臂具身控制 | 中 | jiuwensymbiosis + Piper/SO-101 |
++| 企业级多租户部署 | 中 | agent-runtime + 多租户隔离 |
++| Skill 市场分发 | 中 | skillhub |
++| Java 生态 Agent 开发 | 中 | agent-core-java / runtime-java |
++| A2A / MCP 协议互通 | 低 | agent-protocol（C++ 版） |
++
++### 5.2 当前边界与局限 ⚠️
++
++1. **Python 3.11-3.13 版本约束**：不支持 3.14+，需注意生产环境兼容
++2. **部分存储后端需额外安装**：如 PostgreSQL、Milvus 等需要手动安装依赖
++3. **具身智能部分**：目前硬件适配器仅 Piper 和 SO-101，新增硬件需自行移植
++4. **可视化 Studio**：安装文档以官方站点为主，开源版部署细节待完善
++5. **分布式 Kubernetes 部署**：在 Roadmap 中，现阶段以 subprocess/Docker 为主
++6. **模型能力依赖**：生成效果高度依赖底层 LLM 能力，建议使用强模型（Qwen3-Max、GLM-5 等）
++
++### 5.3 推荐应用场景
++
++| 场景类型 | 推荐组合 |
++|---------|---------|
++| **企业知识库问答** | agent-core (WorkflowAgent) + agent-memory + 向量检索 |
++| **金融/政策研报** | deepsearch + 本地知识库 + 联网增强 |
++| **个人 AI 助理** | jiuwenswarm + Skill 自演进 + 多渠道接入 |
++| **机械臂分拣任务** | jiuwensymbiosis + VisionMixin + visual_pick Skill |
++| **多 Agent 协作平台** | agent-runtime + 多 Sub-Agent + MCP 工具 |
++| **低代码 Agent 平台** | agent-studio + agent-runtime + skillhub |
++
++---
++
++## 六、生态与社区分析
++
++### 6.1 开源协议
++
++- 统一采用 **Apache License 2.0**
++- 商业友好，允许闭源衍生
++- 专利授权条款清晰
++
++### 6.2 开发活跃度
++
++- jiuwenswarm：506 Issues，105 PRs（最活跃）
++- agent-core：29 Issues，33 PRs（核心引擎）
++- agent-memory：15 Issues，10 PRs
++- 贡献者：核心团队 + 社区 PR 模式
++
++### 6.3 与其他框架对比
++
++| 维度 | openJiuwen | LangGraph / LangChain | AutoGen | CrewAI |
++|------|-----------|----------------------|---------|--------|
++| **架构完整性** | 全栈（开发→部署→运维） | 仅框架层 | 多 Agent 框架 | 多 Agent 框架 |
++| **可视化编排** | ✅ 内置 Studio | ❌ 需第三方 | ❌ | ❌ |
++| **分布式运行时** | ✅ 内置 Runtime | ❌ 需自建 | ❌ | ❌ |
++| **长期记忆系统** | ✅ 独立模块 agent-memory | ⚠️ 需集成 | ⚠️ 基础 | ⚠️ 基础 |
++| **具身智能支持** | ✅ jiuwensymbiosis | ❌ | ❌ | ❌ |
++| **深度研究报告** | ✅ deepsearch | ⚠️ 需自建 | ❌ | ❌ |
++| **多语言支持** | ✅ Python + Java | ✅ Python + JS | ⚠️ Python 为主 | ⚠️ Python 为主 |
++| **企业级部署** | ✅ 多租户 + 多策略 | ❌ | ❌ | ❌ |
++| **Skill 市场** | ✅ skillhub | ⚠️ 第三方 | ❌ | ⚠️ 有限 |
++
++---
++
++## 七、总结与评价
++
++### 7.1 核心优势
++
++1. **全栈一体化**：从低码开发到分布式部署的完整闭环，行业罕见
++2. **工程化程度高**：加密、并发控制、迁移框架、健康检查等生产特性齐全
++3. **场景覆盖广**：知识问答→研报生成→个人助理→具身控制→多 Agent 协同
++4. **企业级就绪**：多租户、多数据库、华为云生态、国产化支持（GaussDB/openGauss）
++5. **模块化清晰**：可按需取用，不强绑定全家桶
++
++### 7.2 改进建议
++
++1. **文档补全**：各仓库英文/中文 README 之外，补充更多架构设计文档
++2. **社区生态**：增加更多官方示例 Agent、Skill 模板
++3. **JS/TS SDK**：目前以 Python/Java 为主，前端开发者需要 Node.js 生态支持
++4. **可观测性增强**：集成 Tracing/Metrics/Logging 一体化可观测方案
++5. **基准测试**：发布各模块性能基准测试报告，便于企业选型评估
++
++---
++
++> **结论**：openJiuwen-ai 是目前开源领域少有的真正做到「全栈生产级」的 AI Agent 平台。其模块化设计让使用者可以从零到一渐进式采用，而不必一开始就全盘接受。对于希望快速构建商用级 AI Agent 应用的团队，这是一个极具价值的技术选型。
+diff --git "a/docs/02-\346\236\266\346\236\204\350\256\276\350\256\241\346\226\207\346\241\243.md" "b/docs/02-\346\236\266\346\236\204\350\256\276\350\256\241\346\226\207\346\241\243.md"
+new file mode 100644
+index 0000000..b946068
+--- /dev/null
++++ "b/docs/02-\346\236\266\346\236\204\350\256\276\350\256\241\346\226\207\346\241\243.md"
+@@ -0,0 +1,647 @@
++# openJiuwen 架构设计文档
++
++> 文档版本：v1.0
++> 生成时间：2026-08-01
++> 适用对象：架构师、技术负责人、核心开发工程师
++
++---
++
++## 一、总体架构设计
++
++### 1.1 分层架构图
++
++```
++┌─────────────────────────────────────────────────────────────────────────┐
++│                         接入层 (Access Layer)                            │
++│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐  │
++│  │ Web UI   │  │ 飞书/企微 │  │  REST API │  │  CLI    │  │ SDK调用  │  │
++│  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘  │
++└───────┼─────────────┼─────────────┼─────────────┼─────────────┼────────┘
++        │             │             │             │             │
++┌───────▼─────────────▼─────────────▼─────────────▼─────────────▼────────┐
++│                      网关层 (Gateway Layer)                             │
++│  ┌──────────────────────────────────────────────────────────────────┐  │
++│  │  agent-gateway（Opening Soon）                                    │  │
++│  │  Channel管理 · 消息路由 · 心跳检测 · 限流熔断 · 租户识别          │  │
++│  └──────────────────────────────────────────────────────────────────┘  │
++└───────────────────────────────┬─────────────────────────────────────────┘
++                                │
++┌───────────────────────────────▼─────────────────────────────────────────┐
++│                   应用与开发层 (Application & Studio Layer)             │
++│  ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────────┐  │
++│  │   DeepAgents     │  │   Agent Studio   │  │      SkillHub        │  │
++│  │ JiuwenSwarm      │  │ 可视化低码开发   │  │  Skill发布/下载/检索 │  │
++│  │ JiuwenSymbiosis  │  │ Prompt调优/调试  │  │  版本管理/私有化部署 │  │
++│  │ DeepSearch       │  │ 工作流画布编排   │  │  ClawHub协议兼容     │  │
++│  └────────┬─────────┘  └────────┬─────────┘  └──────────┬───────────┘  │
++└───────────┼──────────────────────┼───────────────────────┼──────────────┘
++            │                      │                       │
++┌───────────▼──────────────────────▼───────────────────────▼──────────────┐
++│                    框架引擎层 (Framework Engine Layer)                   │
++│  ┌────────────────────────────────────────────────────────────────────┐  │
++│  │                        agent-core (Python SDK)                      │  │
++│  │  ┌─────────────┐  ┌─────────────┐  ┌────────────────────────────┐ │  │
++│  │  │ ReAct Agent │  │Workflow Agent│  │     Agent 控制器           │ │  │
++│  │  │ 推理-行动   │  │  DAG图执行   │  │ 任务规划/工具选择/工作流跳转│ │  │
++│  │  └──────┬──────┘  └──────┬──────┘  └─────────────┬──────────────┘ │  │
++│  │         └────────────────┼────────────────────────┘                │  │
++│  │  ┌──────────────────────▼──────────────────────────────────────┐   │  │
++│  │  │           Runner · 异步并行图执行引擎                        │   │  │
++│  │  │  组件并发 · 流式传递 · 状态断点 · 结构化上下文                │   │  │
++│  │  └───────┬───────────────────────────┬──────────────────────────┘   │  │
++│  │          │                           │                              │  │
++│  │  ┌───────▼───────────┐  ┌────────────▼─────────────┐  ┌──────────┐ │  │
++│  │  │ LLM模型集成层     │  │     Tool工具层           │  │ Retrieval│ │  │
++│  │  │ 多供应商抽象      │  │  自定义工具/MCP工具      │  │ RAG检索  │ │  │
++│  │  │ 流式/结构化输出   │  │  工具注册/参数校验       │  │ 向量/关键词│ │  │
++│  │  └───────────────────┘  └──────────────────────────┘  └──────────┘ │  │
++│  └────────────────────────────────────────────────────────────────────┘  │
++│  ┌──────────────────────┐  ┌──────────────────────────────────────────┐ │
++│  │  agent-core-java     │  │            agent-memory                  │ │
++│  │  Java版SDK（对齐）   │  │  5类记忆提取 · Dreaming巩固 · 语义检索   │ │
++│  └──────────────────────┘  └──────────────────────────────────────────┘ │
++└─────────────────────────────────────────────────────────────────────────┘
++                                │
++┌───────────────────────────────▼─────────────────────────────────────────┐
++│                 分布式运行层 (Distributed Runtime Layer)                 │
++│  ┌────────────────────────────────────────────────────────────────────┐  │
++│  │                     Deployment Manager                              │  │
++│  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────────────┐    │  │
++│  │  │ Subprocess   │  │    Docker    │  │   Kubernetes         │    │  │
++│  │  │  子进程部署   │  │  容器化部署   │  │   Pod编排（Roadmap）  │    │  │
++│  │  └──────────────┘  └──────────────┘  └──────────────────────┘    │  │
++│  └───────────────────────────┬────────────────────────────────────────┘  │
++│                              │                                           │
++│  ┌───────────────────────────▼────────────────────────────────────────┐  │
++│  │                Agent Service (每个部署实例)                         │  │
++│  │  ┌──────────────────┐  ┌──────────────┐  ┌─────────────────────┐ │  │
++│  │  │  Conversation    │  │   Health     │  │  Lifecycle Mgmt     │ │  │
++│  │  │  /query 流式接口 │  │   /health    │  │  deploy/list/delete  │ │  │
++│  │  │  /reset会话重置  │  │   健康检查    │  │  配置热加载/版本回滚  │ │  │
++│  │  └──────────────────┘  └──────────────┘  └─────────────────────┘ │  │
++│  └────────────────────────────────────────────────────────────────────┘  │
++│  ┌──────────────────────────┐  ┌──────────────────────────────────────┐ │
++│  │  agent-runtime-java      │  │        agent-protocol                │ │
++│  │  Spring Boot版运行时     │  │   MCP SDK · A2A SDK · A2X Registry   │ │
++│  └──────────────────────────┘  └──────────────────────────────────────┘ │
++└─────────────────────────────────────────────────────────────────────────┘
++                                │
++┌───────────────────────────────▼─────────────────────────────────────────┐
++│                  系统服务层 (System Service Layer)                       │
++│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  ┌────────────┐ │
++│  │  安全沙箱    │  │  持久化存储   │  │   消息总线   │  │  CLI工具   │ │
++│  │  代码隔离执行│  │  统一存储接口 │  │  跨Agent通信 │  │  运维管理  │ │
++│  └──────────────┘  └──────┬───────┘  └──────────────┘  └────────────┘ │
++│                           │                                              │
++│         ┌─────────────────┼─────────────────┐                            │
++│         ▼                 ▼                 ▼                            │
++│  ┌───────────┐    ┌──────────────┐   ┌──────────────┐                   │
++│  │ KV Store  │    │ Vector Store │   │  SQL Store   │                   │
++│  │ Redis/内存 │    │ Milvus/Chroma│   │ PG/MySQL/Gauss│                  │
++│  └───────────┘    └──────────────┘   └──────────────┘                   │
++└─────────────────────────────────────────────────────────────────────────┘
++```
++
++### 1.2 核心设计原则
++
++1. **关注点分离（SoC）**：每层职责清晰，上下依赖单向，不允许反向调用
++2. **可替换性**：所有核心能力通过抽象接口暴露，底层实现可热插拔
++3. **渐进式采用**：使用者可从单层开始，逐层叠加能力
++4. **生产优先**：任何功能默认考虑多租户、并发安全、故障恢复
++5. **协议兼容**：对外接口优先采用社区标准协议（MCP、A2A、OpenAPI）
++
++---
++
++## 二、模块架构与数据流
++
++### 2.1 Agent Core 核心模块架构
++
++```
++openjiuwen/
++├── core/
++│   ├── application/          # Agent应用入口层
++│   │   ├── react_agent.py       # ReActAgent 实现
++│   │   ├── workflow_agent.py    # WorkflowAgent 实现
++│   │   └── multi_agent.py       # 多Agent编排入口
++│   │
++│   ├── single_agent/         # 单Agent控制器（Legacy + 新版）
++│   │   ├── react/               # ReAct模式控制器
++│   │   ├── workflow/            # 工作流模式控制器
++│   │   └── legacy.py            # 兼容旧接口
++│   │
++│   ├── multi_agent/          # 多Agent协同层
++│   │   ├── coordinator.py       # 协调者实现
++│   │   ├── sub_agent.py         # 子Agent包装
++│   │   └── message_router.py    # 消息路由策略
++│   │
++│   ├── workflow/             # 工作流引擎
++│   │   ├── workflow.py          # Workflow DAG定义
++│   │   ├── components/          # 内置组件集
++│   │   │   ├── start.py            # Start组件（入口）
++│   │   │   ├── end.py              # End组件（输出模板）
++│   │   │   ├── llm_component.py    # LLMComponent（大模型调用）
++│   │   │   ├── tool_component.py   # ToolComponent（工具调用）
++│   │   │   ├── condition.py        # 条件分支组件
++│   │   │   ├── loop.py             # 循环组件
++│   │   │   ├── retrieval.py        # 检索组件
++│   │   │   └── code_exec.py        # 代码执行组件
++│   │   └── workflow_card.py     # 工作流元数据卡片
++│   │
++│   ├── runner/               # 执行引擎
++│   │   ├── runner.py            # 全局Runner（资源管理+调度）
++│   │   ├── graph_executor.py    # 并行图执行器
++│   │   ├── context_manager.py   # 结构化上下文
++│   │   └── checkpoint.py        # 断点恢复
++│   │
++│   ├── controller/           # Agent控制器
++│   │   ├── base_controller.py   # 控制器基类
++│   │   ├── react_controller.py  # ReAct决策控制器
++│   │   └── workflow_controller.py # 工作流跳转控制器
++│   │
++│   ├── foundation/           # 基础能力层
++│   │   ├── llm/                # 大模型抽象
++│   │   │   ├── model.py            # 统一Model接口
++│   │   │   ├── model_clients/      # 各供应商适配
++│   │   │   │   ├── openai_client.py
++│   │   │   │   ├── dashscope_client.py
++│   │   │   │   └── huawei_maas_client.py
++│   │   │   └── schema/             # 配置与响应Schema
++│   │   ├── tool/               # 工具抽象
++│   │   │   ├── base_tool.py        # Tool基类
++│   │   │   ├── registry.py         # 工具注册中心
++│   │   │   └── mcp_tool.py         # MCP工具适配
++│   │   ├── retrieval/          # 检索抽象
++│   │   │   ├── base_retriever.py
++│   │   │   ├── keyword_retriever.py
++│   │   │   ├── vector_retriever.py
++│   │   │   └── fusion_retriever.py
++│   │   └── store/              # 存储抽象
++│   │       ├── base_kv_store.py
++│   │       ├── base_vector_store.py
++│   │       └── base_db_store.py
++│   │
++│   ├── session/              # 会话管理层
++│   │   ├── session.py           # 会话实体
++│   │   ├── history.py           # 消息历史
++│   │   └── session_store.py     # 会话持久化
++│   │
++│   ├── memory/               # 记忆子系统（对接 agent-memory）
++│   │   ├── memory_client.py     # 记忆服务客户端
++│   │   └── memory_hook.py       # 对话钩子（自动写入记忆）
++│   │
++│   ├── graph/                # 图数据结构
++│   │   ├── node.py              # 节点定义
++│   │   ├── edge.py              # 连线定义
++│   │   └── dag.py               # DAG拓扑排序
++│   │
++│   ├── operator/             # 算子层（组件复用逻辑）
++│   ├── retrieval/            # 检索增强实现
++│   ├── context_engine/       # 上下文引擎（压缩/扩展/选择）
++│   ├── security/             # 安全模块（沙箱/审核/加密）
++│   ├── sys_operation/        # 系统运维操作接口
++│   ├── common/               # 公共工具（日志/配置/异常/工具函数）
++│   └── evaluator/            # 评测模块（可选）
++│
++└── cli/                      # 命令行工具入口
++```
++
++### 2.2 典型请求数据流（Workflow Agent 场景）
++
++```
++  用户请求 (query + session_id)
++       │
++       ▼
++  ┌──────────────────────────┐
++  │  Runner.run_agent()      │  全局入口
++  │  - 资源定位/加载          │
++  │  - 会话恢复/创建          │
++  └──────────┬───────────────┘
++             │
++             ▼
++  ┌──────────────────────────┐
++  │  WorkflowAgent.invoke()  │
++  │  - 意图识别（可选）       │
++  │  - 选择工作流             │
++  │  - 注入上下文             │
++  └──────────┬───────────────┘
++             │
++             ▼
++  ┌──────────────────────────┐
++  │  GraphExecutor.execute() │  DAG执行引擎
++  │  1. 拓扑排序              │
++  │  2. 就绪节点入队          │
++  │  3. 并发asyncio.gather   │
++  │  4. inputs_schema解析    │
++  │     （${xxx}变量替换）   │
++  └──────────┬───────────────┘
++             │
++   ┌─────────┴─────────┐
++   ▼                   ▼
++ Start节点        LLMComponent
++  (参数校验)    ┌───────────────┐
++   │            │ 1.填充模板    │
++   │            │ 2.调ModelClient│
++   │            │ 3.流式/结构化 │
++   │            │ 4.output_schema│
++   │            └───────┬───────┘
++   │                    │
++   │                    ▼
++   │             ToolComponent
++   │            ┌───────────────┐
++   │            │ 1.参数校验    │
++   │            │ 2.工具分发    │
++   │            │ 3.超时/重试   │
++   │            │ 4.结果格式化  │
++   │            └───────┬───────┘
++   │                    │
++   └─────────┬──────────┘
++             ▼
++        End节点
++     (responseTemplate渲染)
++             │
++             ▼
++  ┌──────────────────────────┐
++  │  结果 + Checkpoint保存   │  断点写入
++  └──────────────────────────┘
++```
++
++### 2.3 ReAct Agent 内部决策流
++
++```
++  用户输入 + 历史上下文
++       │
++       ▼
++  ┌───────────────────────────────┐
++  │  Controller.step()            │
++  │  ┌─────────────────────────┐  │
++  │  │ Step 1: Think           │  │
++  │  │ LLM生成思考（reasoning）│  │
++  │  │ + 可选: tool_use标记    │  │
++  │  └──────────┬──────────────┘  │
++  │             │                 │
++  │       需要工具? ─No─→ 生成final answer ──→ 返回
++  │             │Yes              │
++  │             ▼                 │
++  │  ┌─────────────────────────┐  │
++  │  │ Step 2: Act             │  │
++  │  │ 解析tool_name + params  │  │
++  │  │ ToolRegistry查找        │  │
++  │  │ 参数类型校验(Pydantic)  │  │
++  │  └──────────┬──────────────┘  │
++  │             │                 │
++  │             ▼                 │
++  │  ┌─────────────────────────┐  │
++  │  │ Step 3: Observe         │  │
++  │  │ 执行tool.invoke()       │  │
++  │  │ 结果写回observation     │  │
++  │  │ → 追加到messages        │  │
++  │  └──────────┬──────────────┘  │
++  └─────────────┼─────────────────┘
++                │
++        max_iterations未到?
++           │Yes      │No
++           ▼         ▼
++       循环Step1   强制结束(总结)
++```
++
++---
++
++## 三、记忆系统架构（agent-memory）
++
++### 3.1 记忆处理流水线
++
++```
++  conversation messages
++        │
++        ▼
++  ┌──────────────────────────────────────────────────────────┐
++  │  WriteManager (写入协调器)                                │
++  │  ┌───────────────┐  用户级分布式锁  ┌─────────────────┐ │
++  │  │ LongTermMemory │  ─────────────▶ │  ConflictDetect │ │
++  │  │ Extractor      │                 │  (语义冲突检查)  │ │
++  │  └───────┬───────┘                 └────────┬────────┘ │
++  │          │  5类记忆单元                       │          │
++  │          ▼                                  No         │
++  │  ┌────────────────────────┐      冲突？ ────┐          │
++  │  │ MemoryUnit             │                 │Yes       │
++  │  │ ├─ UserProfile[]       │                 ▼          │
++  │  │ ├─ SemanticMemory[]    │          ┌──────────────┐ │
++  │  │ ├─ EpisodicMemory[]    │          │ Update/合并  │ │
++  │  │ ├─ Variable{}          │          └──────┬───────┘ │
++  │  │ └─ Summary             │                 │         │
++  │  └───────────┬────────────┘                 │         │
++  │              │                              │         │
++  └──────────────┼──────────────────────────────┼─────────┘
++                 │                              │
++      ┌──────────┼──────────┐      ┌───────────┼──────────┐
++      ▼          ▼          ▼      ▼           ▼          ▼
++  ┌────────┐ ┌────────┐ ┌────────┐ ┌──────┐ ┌──────┐ ┌────────┐
++  │KV Store│ │Vector  │ │SQL DB  │ │ 加密  │ │锁记录│ │版本标记│
++  └────────┘ └────────┘ └────────┘ └──────┘ └──────┘ └────────┘
++      │           │         │
++      └───────────┼─────────┘
++                  ▼
++          SearchManager (查询协调器)
++          ┌────────────────────────────┐
++          │ 1. query → embedding        │
++          │ 2. 向量相似性检索           │
++          │ 3. 关键词过滤 + 类型筛选    │
++          │ 4. Rerank（可选）           │
++          │ 5. 阈值截断 + TopN          │
++          └────────────────────────────┘
++```
++
++### 3.2 Dreaming 离线巩固流程
++
++```
++     定时触发器 (DreamingScheduler)
++     (interval_seconds 默认 1 小时)
++              │
++              ▼
++  ┌──────────────────────────────────────┐
++  │  Source: 扫描会话历史                │
++  │  - 从 MessageStore 分页读取          │
++  │  - min_session_rounds 过滤短会话     │
++  │  - max_sessions_per_sweep 批量上限   │
++  │  - checkpoint记录已扫描会话          │
++  └────────────────┬─────────────────────┘
++                   │
++                   ▼
++  ┌──────────────────────────────────────┐
++  │  Sweeper: 压缩+提炼                  │
++  │  ┌────────────────────────────────┐  │
++  │  │ 1. max_compress_tokens 截断   │  │
++  │  │ 2. LLM压缩对话为知识要点       │  │
++  │  │ 3. max_items_per_session 上限 │  │
++  │  └────────────────────────────────┘  │
++  └────────────────┬─────────────────────┘
++                   │
++                   ▼
++  ┌──────────────────────────────────────┐
++  │  Store: 写回记忆单元                 │
++  │  - 复用 WriteManager 写入路径        │
++  │  - 复用 ConflictDetect 去重          │
++  │  - dreamed=True 标记便于溯源         │
++  └──────────────────────────────────────┘
++```
++
++---
++
++## 四、分布式运行时架构（agent-runtime）
++
++### 4.1 部署管理架构
++
++```
++  Client (Studio / SDK / CLI)
++       │
++       ▼ REST API
++  ┌──────────────────────────────────────────────────────┐
++  │  Management Server (FastAPI)                         │
++  │  Middleware: Tenant识别 · 鉴权 · 限流                 │
++  │                                                      │
++  │  ┌────────────────────────────────────────────────┐  │
++  │  │  DeploymentManager                              │  │
++  │  │  ┌──────────────────────────────────────────┐  │  │
++  │  │  │ DeploymentRegistry                        │  │  │
++  │  │  │ - SQLite/MySQL持久化                       │  │  │
++  │  │  │ - 状态机: PENDING→RUNNING→STOPPED/ERROR   │  │  │
++  │  │  │ - 端口分配 · 虚拟环境管理                  │  │  │
++  │  │  └──────────────────────────────────────────┘  │  │
++  │  │                                                 │  │
++  │  │  Strategy Factory                               │  │
++  │  │  ┌─────────────┐  ┌────────────┐  ┌────────┐  │  │
++  │  │  │ Subprocess  │  │   Docker   │  │  K8s   │  │  │
++  │  │  │ Deployer    │  │  Deployer  │  │Deployer│  │  │
++  │  │  └──────┬──────┘  └─────┬──────┘  └───┬────┘  │  │
++  │  └─────────┼───────────────┼──────────────┼───────┘  │
++  └────────────┼───────────────┼──────────────┼──────────┘
++               │               │              │
++               ▼               ▼              ▼
++        ┌───────────┐   ┌────────────┐  ┌──────────────┐
++        │ 子进程     │   │  Container  │  │ K8s Pod      │
++        │ Agent App │   │  Agent App  │  │  Agent App   │
++        └─────┬─────┘   └──────┬─────┘  └──────┬───────┘
++              │                │                 │
++              └────────────────┴─────────────────┘
++                               │
++                               ▼
++                    Agent Service 标准端点
++                    ┌──────────────────────┐
++                    │ POST /query (stream) │
++                    │ GET  /health         │
++                    │ POST /reset_convers. │
++                    └──────────────────────┘
++```
++
++---
++
++## 五、具身智能架构（jiuwensymbiosis）
++
++### 5.1 硬件适配分层架构
++
++```
++   用户指令 (自然语言)
++        │
++        ▼
++   ┌──────────────────────────────────────────────────────┐
++   │  Robot Agent (基于 openjiuwen ReActAgent)             │
++   │  + Skill.md 引导执行步骤                               │
++   │  + SubAgentConfig 支持双臂/多机协同                    │
++   └───────────────────────┬──────────────────────────────┘
++                           │ Tools 调用
++   ┌───────────────────────▼──────────────────────────────┐
++   │  Safety Rail Layer (三层护栏)                         │
++   │  1. SafetyRail:        动作前边界拦截                 │
++   │  2. RecoveryRail:      异常时自动归位+释放             │
++   │  3. VisualFeedbackRail:动作后视觉验证                 │
++   └───────────────────────┬──────────────────────────────┘
++                           │
++   ┌───────────────────────▼──────────────────────────────┐
++   │  Tool Layer                                           │
++   │  build_robot_tools()  /  RobotControlTool             │
++   │  自动扫描 @robot_tool 方法 → JSON Schema Tool         │
++   └───────────────────────┬──────────────────────────────┘
++                           │
++   ┌───────────────────────▼──────────────────────────────┐
++   │  Capability Mixin Layer (能力组合)                    │
++   │  ┌─────────────┐ ┌──────────────┐ ┌────────────────┐ │
++   │  │ MotionMixin │ │ SuctionMixin │ │ GripperMixin   │ │
++   │  │ goto_xyzr   │ │ suction_on   │ │ parallel_open  │ │
++   │  │ move_joint  │ │ suction_off  │ │ parallel_close │ │
++   │  └─────────────┘ └──────────────┘ └────────────────┘ │
++   │  ┌──────────────┐ ┌───────────────────────────────┐  │
++   │  │ VisionMixin  │ │ 自定义 Mixin (可扩展)          │  │
++   │  │ detect_obj   │ │                               │  │
++   │  │ get_grab_pose│ │                               │  │
++   │  └──────────────┘ └───────────────────────────────┘  │
++   └───────────────────────┬──────────────────────────────┘
++                           │
++   ┌───────────────────────▼──────────────────────────────┐
++   │  Hardware Adapter Layer (具体硬件实现)                │
++   │  ┌─────────────────┐  ┌────────────────────────┐    │
++   │  │  piper/ (Piper) │  │  so101/ (SO-101 LeRobot)│    │
++   │  │  config.yaml    │  │  config.yaml           │    │
++   │  │  lowlevel驱动   │  │  lowlevel驱动          │    │
++   │  └─────────────────┘  └────────────────────────┘    │
++   │  + 模板化: templates/xxx_adapter/ 6文件可接入新硬件   │
++   └───────────────────────┬──────────────────────────────┘
++                           │
++                           ▼
++                ┌──────────────────────┐
++                │  真实物理世界 / MockEnv │
++                └──────────────────────┘
++                           ▲
++                           │ 视觉反馈
++                 ┌─────────┴──────────┐
++                 │ 视觉感知服务(sidecar)│
++                 │ GroundingDINO+SAM2  │
++                 └────────────────────┘
++```
++
++---
++
++## 六、深度检索架构（deepsearch）
++
++### 6.1 多 Agent 协同流水线
++
++```
++  用户查询 (研究主题 / 报告要求)
++       │
++       ▼
++  ┌────────────────────────────────────────────────────┐
++  │  Manager Agent (总控)                               │
++  │  - 任务拆解 · 阶段状态机 · HITL人机交互             │
++  └────────────────────────┬───────────────────────────┘
++                           │
++     ┌─────────────────────┼─────────────────────┐
++     ▼                     ▼                     ▼
++  Planner Agent        Retriever Agent       Analyst Agent
++  ┌──────────────┐   ┌──────────────────┐  ┌──────────────────┐
++  │ 意图识别      │   │ 关键词/向量/图谱  │  │ 信息评估        │
++  │ 大纲生成      │   │ 融合检索         │  │ 冲突检测        │
++  │ 任务分解      │   │ 联网搜索(可选)   │  │ 要点提炼        │
++  │ 查询改写      │   │ 在线知识动态构建 │  │ 精炼扩展        │
++  └───────┬──────┘   └────────┬─────────┘  └────────┬─────────┘
++          │                   │                      │
++          └───────────────────┼──────────────────────┘
++                              ▼
++                    Generator Agent
++                   ┌──────────────────────────────┐
++                   │ 按大纲生成报告               │
++                   │ 段落级引用注入(片段溯源)     │
++                   │ 图表/表格可视化(可选)       │
++                   │ 多格式输出(MD/Word/HTML/PDF) │
++                   └──────────────────────────────┘
++```
++
++---
++
++## 七、关键扩展点
++
++### 7.1 扩展点总览
++
++| 扩展点 | 接口基类 | 注册方式 | 典型场景 |
++|-------|---------|---------|---------|
++| **新LLM供应商** | `BaseModelClient` | ModelClientFactory.register | 接入百川/Moonshot/本地模型 |
++| **新工具** | `BaseTool` / `@tool` 装饰器 | ToolRegistry / workflow.add_tool | 企业内部API、数据库查询 |
++| **新工作流组件** | `WorkflowComponent` | flow.add_workflow_comp | 自定义业务节点 |
++| **新存储后端** | `BaseKVStore` / `BaseVectorStore` / `BaseDbStore` | Memory.register_store | MongoDB / Elasticsearch / Tair |
++| **新记忆提取器** | `BaseExtractor` | ExtractorPipeline.add | 行业专用记忆类型 |
++| **新安全策略** | `AgentRail` | RailsManager.add | 合规审核、内容风控 |
++| **新部署策略** | `BaseDeployer` | DeploymentStrategyFactory | Nomad / Serverless / 边缘设备 |
++| **新具身硬件** | `Mixin + Adapter` 6文件模板 | 适配器包导入 | 新机械臂、AGV小车 |
++| **新渠道接入** | Channel 接口 | Gateway 配置 | 钉钉、WhatsApp、短信 |
++| **第三方记忆服务** | `MemoryProvider` | Memory.set_provider | Mem0 / Zep / 企业知识库 |
++
++### 7.2 典型扩展示例：自定义工具
++
++```python
++from openjiuwen.core.foundation.tool import BaseTool, tool_params
++from pydantic import BaseModel, Field
++
++class WeatherInput(BaseModel):
++    city: str = Field(description="城市名称，如北京、上海")
++    date: str = Field(description="查询日期 YYYY-MM-DD", default="today")
++
++class WeatherTool(BaseTool):
++    name = "query_weather"
++    description = "查询指定城市指定日期的天气预报"
++    input_schema = WeatherInput
++
++    def invoke(self, params: WeatherInput) -> dict:
++        # 调用企业内部天气 API
++        return {"temperature": "25°C", "condition": "晴", "city": params.city}
++
++# 注册到 ReActAgent
++from openjiuwen.core.application.react_agent import ReactAgent, ReactAgentConfig
++agent = ReactAgent(ReactAgentConfig(id="weather_agent"))
++agent.add_tools([WeatherTool()])
++```
++
++---
++
++## 八、部署架构参考
++
++### 8.1 中小企业推荐部署（单机 Docker Compose）
++
++```
++  ┌────────────────────────────────────────────────────┐
++  │                    Docker Host                      │
++  │  ┌───────────────┐  ┌───────────────┐              │
++  │  │ agent-studio  │  │   skillhub-fe │  Nginx前端   │
++  │  └──────┬────────┘  └───────┬───────┘              │
++  │         │                   │                      │
++  │  ┌──────▼───────────────────▼───────┐  Nginx反代   │
++  │  │    Nginx / API Gateway           │              │
++  │  └──────┬───────────────────┬───────┘              │
++  │         │ /api/studio       │ /api/skills          │
++  │  ┌──────▼────────┐  ┌──────▼─────────────┐        │
++  │  │ agent-studio  │  │   skillhub-api     │        │
++  │  │   backend     │  │   (FastAPI)        │        │
++  │  └──────┬────────┘  └──────────┬─────────┘        │
++  │         │                      │                  │
++  │  ┌──────▼──────────────────────▼─────────┐        │
++  │  │        agent-runtime (管理面)          │        │
++  │  │  + 动态启动 subprocess Agent App      │        │
++  │  └──────┬───────────────────────────────┘        │
++  │         │  管理/调用                               │
++  │  ┌──────▼───────────────────────────────┐        │
++  │  │  Agent App 1 · 2 · 3 · ... (子进程)  │        │
++  │  └──────┬───────────────────────────────┘        │
++  │         │                                         │
++  │  ┌──────▼────────────────────────────────────┐   │
++  │  │    PostgreSQL (业务 + 会话 + 记忆SQL)      │   │
++  │  │    MinIO (Skill包存储 / 文件)              │   │
++  │  │    Redis (KV / 分布式锁 / 缓存)            │   │
++  │  │    ChromaDB (向量存储)                     │   │
++  │  └───────────────────────────────────────────┘   │
++  └────────────────────────────────────────────────────┘
++```
++
++### 8.2 企业级推荐部署（Kubernetes，Roadmap 目标）
++
++- **Ingress 层**：统一入口 + 租户识别 JWT 解析
++- **Studio/SkillHub/Runtime**：无状态 Deployment，HPA 自动扩缩
++- **Agent App**：按需启动 Pod，KEDA 基于请求数伸缩
++- **存储**：CloudNativePG（PG）+ MinIO Operator + Redis Cluster + Milvus Operator
++- **可观测**：Prometheus + Grafana + Loki + Jaeger Tracing
++
++---
++
++## 九、安全架构概览
++
++| 安全域 | 实现机制 | 位置 |
++|-------|---------|------|
++| **传输安全** | HTTPS强制、WSS、JWT短令牌+刷新 | Gateway/Runtime |
++| **数据加密** | AES-GCM 字段级加密（API Key等敏感值） | agent-memory codec |
++| **代码执行** | Process沙箱 + 资源限制 + 超时熔断 | security.sandbox |
++| **工具调用** | Pydantic参数校验 + Tool白名单 + 审计日志 | ToolRegistry |
++| **输出审核** | OutputFilter Hook + 关键词/敏感信息检测 | security.filter |
++| **并发安全** | 分布式锁（用户级）+ 写冲突检测 | Memory/Runner |
++| **多租户隔离** | 上下文注入 + Scope前缀 + 行级过滤 | Runtime/Gateway |
++| **硬件安全** | 边界拦截+异常归位+视觉验证三层护栏 | jiuwensymbiosis rails |
++| **合规** | 全链路操作审计日志 + 可插拔合规审核模块 | common.audit |
++
++---
++
++> 本架构设计文档基于 openJiuwen-ai 公开仓库的 README、源码目录结构及官方架构图综合分析整理，旨在帮助理解平台整体设计思想与模块边界。具体实现细节请以各仓库源码为准。
+diff --git a/src/__init__.py b/src/__init__.py
+new file mode 100644
+index 0000000..8d5a813
+--- /dev/null
++++ b/src/__init__.py
+@@ -0,0 +1 @@
++"""src 包"""
+diff --git a/src/common/__init__.py b/src/common/__init__.py
+new file mode 100644
+index 0000000..7462be9
+--- /dev/null
++++ b/src/common/__init__.py
+@@ -0,0 +1 @@
++"""common 包"""
+diff --git a/src/common/config.py b/src/common/config.py
+new file mode 100644
+index 0000000..2d18152
+--- /dev/null
++++ b/src/common/config.py
+@@ -0,0 +1,119 @@
++"""
++公共配置模块：从 .env 读取并构造 openJiuwen 所需的各种配置对象
++"""
++from __future__ import annotations
++
++import os
++from dataclasses import dataclass
++from typing import Optional
++
++from dotenv import load_dotenv
++from pydantic import BaseModel
++
++from openjiuwen.core.foundation.llm.schema.config import (
++    ModelClientConfig,
++    ModelRequestConfig,
++)
++from openjiuwen.agent_teams.schema.deep_agent_spec import TeamModelConfig
++from openjiuwen.agent_teams.models.pool import ModelPoolEntry
++from openjiuwen.agent_teams.workflow.concurrency import ConcurrencyLimits
++
++load_dotenv()
++
++
++@dataclass
++class AppConfig:
++    """应用层配置"""
++    provider: str
++    api_base: str
++    api_key: str
++    model_name: str
++
++    strong_provider: Optional[str] = None
++    strong_api_base: Optional[str] = None
++    strong_api_key: Optional[str] = None
++    strong_model_name: Optional[str] = None
++
++    embed_provider: Optional[str] = None
++    embed_api_base: Optional[str] = None
++    embed_api_key: Optional[str] = None
++    embed_model_name: Optional[str] = None
++
++    mock_mode: bool = False
++
++
++def load_config(mock_mode: bool = False) -> AppConfig:
++    """从环境变量加载配置"""
++    cfg = AppConfig(
++        provider=os.getenv("MODEL_PROVIDER", "SiliconFlow"),
++        api_base=os.getenv("MODEL_API_BASE", "https://api.siliconflow.cn/v1"),
++        api_key=os.getenv("MODEL_API_KEY", ""),
++        model_name=os.getenv("MODEL_NAME", "Qwen/Qwen2.5-7B-Instruct"),
++        strong_provider=os.getenv("STRONG_MODEL_PROVIDER"),
++        strong_api_base=os.getenv("STRONG_MODEL_API_BASE"),
++        strong_api_key=os.getenv("STRONG_MODEL_API_KEY"),
++        strong_model_name=os.getenv("STRONG_MODEL_NAME"),
++        embed_provider=os.getenv("EMBED_PROVIDER"),
++        embed_api_base=os.getenv("EMBED_API_BASE"),
++        embed_api_key=os.getenv("EMBED_API_KEY"),
++        embed_model_name=os.getenv("EMBED_MODEL_NAME", "BAAI/bge-m3"),
++        mock_mode=mock_mode,
++    )
++    return cfg
++
++
++def build_model_client_config(cfg: AppConfig, strong: bool = False) -> ModelClientConfig:
++    """构建 ModelClientConfig"""
++    if strong and cfg.strong_provider:
++        return ModelClientConfig(
++            client_provider=cfg.strong_provider,
++            api_key=cfg.strong_api_key or "",
++            api_base=cfg.strong_api_base or "",
++            verify_ssl=False,
++        )
++    return ModelClientConfig(
++        client_provider=cfg.provider,
++        api_key=cfg.api_key,
++        api_base=cfg.api_base,
++        verify_ssl=False,
++    )
++
++
++def build_model_request_config(cfg: AppConfig, strong: bool = False, **kwargs) -> ModelRequestConfig:
++    """构建 ModelRequestConfig"""
++    model_name = cfg.strong_model_name if (strong and cfg.strong_model_name) else cfg.model_name
++    return ModelRequestConfig(model_name=model_name, **kwargs)
++
++
++def build_team_model_config(cfg: AppConfig, strong: bool = False, **req_kwargs) -> TeamModelConfig:
++    """构建 TeamModelConfig (DeepAgentSpec.model 需要)"""
++    return TeamModelConfig(
++        model_client_config=build_model_client_config(cfg, strong=strong),
++        model_request_config=build_model_request_config(cfg, strong=strong, **req_kwargs),
++    )
++
++
++def build_model_pool_entry(cfg: AppConfig, strong: bool = False, model_id: str = "default") -> ModelPoolEntry:
++    """构建 ModelPoolEntry (TeamAgentSpec.model_pool 需要)"""
++    if strong and cfg.strong_provider:
++        return ModelPoolEntry(
++            model_name=cfg.strong_model_name or "",
++            api_key=cfg.strong_api_key or "",
++            api_base_url=cfg.strong_api_base or "",
++            api_provider=cfg.strong_provider,
++            model_id=model_id + "-strong",
++            metadata={},
++        )
++    return ModelPoolEntry(
++        model_name=cfg.model_name,
++        api_key=cfg.api_key,
++        api_base_url=cfg.api_base,
++        api_provider=cfg.provider,
++        model_id=model_id,
++        metadata={},
++    )
++
++
++def build_concurrency_limits() -> ConcurrencyLimits:
++    """构建默认并发限制"""
++    return ConcurrencyLimits()
+diff --git a/src/common/mock_tools.py b/src/common/mock_tools.py
+new file mode 100644
+index 0000000..8430040
+--- /dev/null
++++ b/src/common/mock_tools.py
+@@ -0,0 +1,195 @@
++"""
++示例自定义工具集：演示如何注册 Tool 供 Agent 调用
++"""
++from __future__ import annotations
++
++import math
++import random
++from datetime import datetime
++from typing import Any, AsyncIterator, Optional
++
++from pydantic import BaseModel, Field
++
++from openjiuwen.core.foundation.tool.base import Tool, ToolCard
++
++
++class CalculatorInput(BaseModel):
++    expression: str = Field(description="数学表达式，支持 + - * / ** sqrt sin cos 等，例如: (2+3)*4")
++
++
++def _build_calculator_card() -> ToolCard:
++    return ToolCard(
++        id="calculator",
++        name="calculator",
++        description="计算数学表达式的结果。当需要做任何算术运算、解方程、单位换算等数学计算时使用此工具。",
++        input_params=CalculatorInput,
++        properties={},
++        parallel_safe=True,
++        stateless=True,
++    )
++
++
++def _safe_eval(expr: str) -> tuple[Any, Optional[str]]:
++    allowed = {
++        "abs": abs, "round": round, "min": min, "max": max,
++        "sqrt": math.sqrt, "sin": math.sin, "cos": math.cos,
++        "tan": math.tan, "log": math.log, "log10": math.log10,
++        "exp": math.exp, "pi": math.pi, "e": math.e,
++        "pow": pow, "floor": math.floor, "ceil": math.ceil,
++    }
++    try:
++        return eval(expr, {"__builtins__": {}}, allowed), None
++    except Exception as e:
++        return None, str(e)
++
++
++class CalculatorTool(Tool):
++    """通用计算器工具：安全地计算数学表达式"""
++
++    def __init__(self) -> None:
++        super().__init__(card=_build_calculator_card())
++
++    async def invoke(self, inputs: Any, **kwargs: Any) -> dict:
++        expr = inputs.expression if hasattr(inputs, "expression") else inputs.get("expression")
++        result, err = _safe_eval(str(expr))
++        if err is None:
++            return {
++                "status": "success",
++                "expression": expr,
++                "result": result,
++                "note": f"计算结果 {expr} = {result}",
++            }
++        return {
++            "status": "error",
++            "expression": expr,
++            "error": err,
++            "note": f"表达式计算失败: {err}",
++        }
++
++    async def stream(self, inputs: Any, **kwargs: Any) -> AsyncIterator[dict]:
++        yield await self.invoke(inputs, **kwargs)
++
++
++class WeatherInput(BaseModel):
++    city: str = Field(description="城市名称，如：北京、上海、深圳、New York")
++    date: str = Field(description="查询日期，YYYY-MM-DD 格式，留空表示今天", default="")
++
++
++def _build_weather_card() -> ToolCard:
++    return ToolCard(
++        id="query_weather",
++        name="query_weather",
++        description="查询指定城市指定日期的天气预报，包括温度、天气状况、湿度、风力等信息。",
++        input_params=WeatherInput,
++        properties={},
++        parallel_safe=True,
++        stateless=True,
++    )
++
++
++WEATHER_DB = {
++    "北京":   {"base_temp": 25, "base_humidity": 45, "conditions": ["晴", "多云", "阴"]},
++    "上海":   {"base_temp": 28, "base_humidity": 70, "conditions": ["多云", "小雨", "晴"]},
++    "广州":   {"base_temp": 32, "base_humidity": 80, "conditions": ["阵雨", "多云", "晴"]},
++    "深圳":   {"base_temp": 31, "base_humidity": 75, "conditions": ["多云", "雷阵雨", "晴"]},
++    "杭州":   {"base_temp": 27, "base_humidity": 65, "conditions": ["小雨", "多云", "晴"]},
++    "成都":   {"base_temp": 24, "base_humidity": 75, "conditions": ["多云", "阴", "小雨"]},
++    "西安":   {"base_temp": 26, "base_humidity": 50, "conditions": ["晴", "多云", "阴"]},
++    "default": {"base_temp": 25, "base_humidity": 60, "conditions": ["晴", "多云", "阴", "小雨"]},
++}
++
++
++def _gen_advice(cond: str, temp: int, hum: int, wind: int) -> str:
++    tips = []
++    if "雨" in cond:
++        tips.append("出门请携带雨伞")
++    if temp >= 32:
++        tips.append("天气炎热，注意防暑降温")
++    elif temp <= 10:
++        tips.append("气温较低，注意保暖")
++    if hum >= 80:
++        tips.append("湿度较大，体感可能闷热")
++    if wind >= 4:
++        tips.append("风力较大，避免高层作业")
++    return "；".join(tips) if tips else "天气舒适，适宜出行"
++
++
++class WeatherTool(Tool):
++    """模拟天气查询工具（演示用途，返回模拟数据）"""
++
++    def __init__(self) -> None:
++        super().__init__(card=_build_weather_card())
++
++    async def invoke(self, inputs: Any, **kwargs: Any) -> dict:
++        city = inputs.city if hasattr(inputs, "city") else inputs.get("city", "")
++        date = inputs.date if hasattr(inputs, "date") else inputs.get("date", "")
++        city_key = city if city in WEATHER_DB else "default"
++        data = WEATHER_DB[city_key]
++        date_str = date or datetime.now().strftime("%Y-%m-%d")
++        seed = hash(f"{city}-{date_str}") % 1000
++        rng = random.Random(seed)
++        temp = data["base_temp"] + rng.randint(-3, 3)
++        humidity = data["base_humidity"] + rng.randint(-10, 10)
++        condition = rng.choice(data["conditions"])
++        wind_level = rng.randint(1, 4)
++        temp_low = temp - rng.randint(3, 6)
++        temp_high = temp + rng.randint(1, 4)
++        return {
++            "status": "success",
++            "city": city,
++            "date": date_str,
++            "weather_condition": condition,
++            "temperature_celsius": temp,
++            "temperature_low": temp_low,
++            "temperature_high": temp_high,
++            "humidity_percent": humidity,
++            "wind_level": wind_level,
++            "advice": _gen_advice(condition, temp, humidity, wind_level),
++        }
++
++    async def stream(self, inputs: Any, **kwargs: Any) -> AsyncIterator[dict]:
++        yield await self.invoke(inputs, **kwargs)
++
++
++class DateTimeInput(BaseModel):
++    timezone: Optional[str] = Field(description="时区，如 Asia/Shanghai，默认本地时区", default=None)
++
++
++def _build_datetime_card() -> ToolCard:
++    return ToolCard(
++        id="get_current_datetime",
++        name="get_current_datetime",
++        description="获取当前的日期和时间，包括星期几。当需要知道现在是什么时间或日期时使用此工具。",
++        input_params=DateTimeInput,
++        properties={},
++        parallel_safe=True,
++        stateless=False,
++    )
++
++
++class DateTimeTool(Tool):
++    """获取当前日期时间工具"""
++
++    def __init__(self) -> None:
++        super().__init__(card=_build_datetime_card())
++
++    async def invoke(self, inputs: Any, **kwargs: Any) -> dict:
++        now = datetime.now()
++        weekdays = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
++        return {
++            "status": "success",
++            "date": now.strftime("%Y-%m-%d"),
++            "time": now.strftime("%H:%M:%S"),
++            "datetime": now.strftime("%Y-%m-%d %H:%M:%S"),
++            "weekday": weekdays[now.weekday()],
++            "timestamp": now.timestamp(),
++            "note": f"现在是 {now.strftime('%Y年%m月%d日 %H:%M')} {weekdays[now.weekday()]}",
++        }
++
++    async def stream(self, inputs: Any, **kwargs: Any) -> AsyncIterator[dict]:
++        yield await self.invoke(inputs, **kwargs)
++
++
++def get_default_tools() -> list[Tool]:
++    """返回默认工具集"""
++    return [CalculatorTool(), WeatherTool(), DateTimeTool()]
+diff --git a/src/requirements.txt b/src/requirements.txt
+new file mode 100644
+index 0000000..927a77f
+--- /dev/null
++++ b/src/requirements.txt
+@@ -0,0 +1,3 @@
++openjiuwen>=0.1.16
++python-dotenv>=1.0.0
++pydantic>=2.5.0
+-- 
+2.43.0
+
