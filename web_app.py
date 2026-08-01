@@ -197,18 +197,7 @@ DEFAULT_TOPIC_DEMO4 = "2026年 AI Agent 在中国企业落地的机遇与挑战"
 def build_ui():
     import gradio as gr
 
-    theme = gr.themes.Soft(
-        primary_hue="blue",
-        secondary_hue="cyan",
-        neutral_hue="slate",
-        font=["Inter", "system-ui", "sans-serif"],
-        font_mono=["JetBrains Mono", "Consolas", "monospace"],
-    )
-
-    with gr.Blocks(title="openJiuwen Agent Demos", theme=theme, css="""
-        .demo-header { text-align: center; margin-bottom: 8px; }
-        .config-row { gap: 8px; }
-    """) as app:
+    with gr.Blocks(title="openJiuwen Agent Demos") as app:
         gr.Markdown(
             "<div class='demo-header'>"
             "<h1>🤖 openJiuwen Agent Demos</h1>"
@@ -217,50 +206,50 @@ def build_ui():
         )
 
         # ---- 全局配置 ----
-        with gr.Group(label="⚙️ 模型配置"):
-            with gr.Row():
-                api_key = gr.Textbox(
-                    label="API Key", type="password",
-                    placeholder="sk-...",
-                    info="你的大模型 API Key",
-                    scale=2,
-                )
-                provider = gr.Dropdown(
-                    choices=list(PROVIDERS.keys()),
-                    value="SiliconFlow",
-                    label="Provider",
-                    scale=1,
-                )
-                model_name = gr.Textbox(
-                    label="Model",
-                    value="Qwen/Qwen2.5-7B-Instruct",
-                    scale=1,
-                )
-                api_base = gr.Textbox(
-                    label="API Base URL",
-                    value="https://api.siliconflow.cn/v1",
-                    scale=2,
-                )
+        gr.Markdown("### ⚙️ 模型配置")
+        with gr.Row():
+            api_key = gr.Textbox(
+                label="API Key", type="password",
+                placeholder="sk-...",
+                info="你的大模型 API Key",
+                scale=2,
+            )
+            provider = gr.Dropdown(
+                choices=list(PROVIDERS.keys()),
+                value="SiliconFlow",
+                label="Provider",
+                scale=1,
+            )
+            model_name = gr.Textbox(
+                label="Model",
+                value="Qwen/Qwen2.5-7B-Instruct",
+                scale=1,
+            )
+            api_base = gr.Textbox(
+                label="API Base URL",
+                value="https://api.siliconflow.cn/v1",
+                scale=2,
+            )
 
-            with gr.Accordion("高级配置 (Embedding / 强模型)", open=False):
-                with gr.Row():
-                    embed_key = gr.Textbox(
-                        label="Embedding API Key",
-                        type="password",
-                        placeholder="Demo 5 真实模式需要",
-                        scale=1,
-                    )
-                    strong_model = gr.Textbox(
-                        label="强模型名称 (Demo 4 推荐)",
-                        placeholder="deepseek-ai/DeepSeek-V3",
-                        scale=1,
-                    )
-                    strong_key = gr.Textbox(
-                        label="强模型 API Key",
-                        type="password",
-                        placeholder="留空则使用主 Key",
-                        scale=1,
-                    )
+        with gr.Accordion("高级配置 (Embedding / 强模型)", open=False):
+            with gr.Row():
+                embed_key = gr.Textbox(
+                    label="Embedding API Key",
+                    type="password",
+                    placeholder="Demo 5 真实模式需要",
+                    scale=1,
+                )
+                strong_model = gr.Textbox(
+                    label="强模型名称 (Demo 4 推荐)",
+                    placeholder="deepseek-ai/DeepSeek-V3",
+                    scale=1,
+                )
+                strong_key = gr.Textbox(
+                    label="强模型 API Key",
+                    type="password",
+                    placeholder="留空则使用主 Key",
+                    scale=1,
+                )
 
         provider.change(on_provider_change, inputs=[provider], outputs=[api_base, model_name])
 
@@ -367,6 +356,8 @@ def build_ui():
 
 
 def main():
+    import gradio as gr
+
     parser = argparse.ArgumentParser(description="openJiuwen Demos Web UI")
     parser.add_argument("--host", default="0.0.0.0", help="监听地址")
     parser.add_argument("--port", type=int, default=7860, help="监听端口")
@@ -379,6 +370,13 @@ def main():
         server_port=args.port,
         share=args.share,
         inbrowser=True,
+        theme=gr.themes.Soft(
+            primary_hue="blue",
+            secondary_hue="cyan",
+            neutral_hue="slate",
+            font=["Inter", "system-ui", "sans-serif"],
+            font_mono=["JetBrains Mono", "Consolas", "monospace"],
+        ),
     )
 
 
