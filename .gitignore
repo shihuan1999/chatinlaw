@@ -1,0 +1,15 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.python-version
+
+# 法智运行时数据（含对话记忆，不入库）
+legal-assistant/.env
+legal-assistant/data/memory.json
+
+# 系统
+.DS_Store
+*.log

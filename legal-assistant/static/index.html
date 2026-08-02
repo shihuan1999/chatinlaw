@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>法智 · 法律知识助手</title>
+<meta name="description" content="法智 — 基于真实法律条文的智能法律知识助手" />
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;500;600;700;900&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+
+<!-- 纸纹噪点叠加层 -->
+<div class="grain" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+
+<!-- 顶部饰条 -->
+<div class="top-rule" aria-hidden="true">
+  <span class="top-rule-dot"></span>
+  <span class="top-rule-line"></span>
+  <span class="top-rule-mono">Fazhi · Legal Knowledge Engine · est. 二〇二六</span>
+</div>
+
+<div class="app">
+
+  <!-- 侧边导航 -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="seal" aria-hidden="true">
+        <svg viewBox="0 0 100 100" class="seal-svg">
+          <defs>
+            <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.5"/></filter>
+          </defs>
+          <rect class="seal-box" x="6" y="6" width="88" height="88" rx="4" />
+          <rect class="seal-box-inner" x="12" y="12" width="76" height="76" rx="2" />
+          <text class="seal-char" x="50" y="68" text-anchor="middle">法</text>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1 class="brand-cn">法智</h1>
+        <p class="brand-en">FaZhi <span class="brand-dot">·</span> Legal AI</p>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" data-view="chat">
+        <span class="nav-idx">壹</span>
+        <span class="nav-label">咨询</span>
+        <span class="nav-en">Consult</span>
+      </button>
+      <button class="nav-item" data-view="laws">
+        <span class="nav-idx">贰</span>
+        <span class="nav-label">法典</span>
+        <span class="nav-en">Corpus</span>
+      </button>
+      <button class="nav-item" data-view="memory">
+        <span class="nav-idx">叁</span>
+        <span class="nav-label">记忆</span>
+        <span class="nav-en">Memory</span>
+      </button>
+      <button class="nav-item" data-view="settings">
+        <span class="nav-idx">肆</span>
+        <span class="nav-label">设置</span>
+        <span class="nav-en">Config</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="status-pill" id="statusPill">
+        <span class="status-dot" id="statusDot"></span>
+        <span class="status-text" id="statusText">检测中</span>
+      </div>
+      <p class="disclaimer">本工具基于公开法律条文，仅供学习参考，不构成法律意见。</p>
+    </div>
+  </aside>
+
+  <!-- 主内容 -->
+  <main class="main">
+
+    <!-- 视图：咨询 -->
+    <section class="view active" id="view-chat">
+      <header class="view-head">
+        <div class="view-head-left">
+          <p class="kicker">Consultation №.01</p>
+          <h2 class="view-title">法律咨询</h2>
+        </div>
+        <div class="view-head-right">
+          <button class="ghost-btn" id="newSessionBtn" title="开启新会话">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            新会话
+          </button>
+        </div>
+      </header>
+
+      <div class="chat-layout">
+        <div class="chat-col">
+          <div class="chat-scroll" id="chatScroll">
+            <div class="chat-empty" id="chatEmpty">
+              <div class="empty-seal" aria-hidden="true">法</div>
+              <h3>有何法律疑难，请直陈其事</h3>
+              <p>法智将基于真实法律条文为您解答，并附明依据出处。</p>
+              <div class="suggest">
+                <button class="suggest-chip" data-q="公司拖欠我三个月工资，我能怎么维权？">拖欠工资如何维权</button>
+                <button class="suggest-chip" data-q="网购商品收到后七天内有质量问题，能无理由退货吗？">网购七日无理由退货</button>
+                <button class="suggest-chip" data-q="父亲去世没有遗嘱，遗产该怎么分配，谁有继承权？">无遗嘱遗产如何分配</button>
+                <button class="suggest-chip" data-q="签订的合同里有格式条款，对方没有提示，这种条款有效吗？">格式条款是否有效</button>
+                <button class="suggest-chip" data-q="被他人打伤，可以主张哪些赔偿？">人身损害赔偿范围</button>
+              </div>
+            </div>
+            <div class="chat-messages" id="chatMessages"></div>
+          </div>
+
+          <div class="composer">
+            <div class="composer-frame">
+              <textarea id="chatInput" class="composer-input" rows="1" placeholder="描述您的法律问题……  Enter 发送 / Shift+Enter 换行"></textarea>
+              <button class="send-btn" id="sendBtn" disabled>
+                <span class="send-label">呈递</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+              </button>
+            </div>
+            <p class="composer-hint">回答基于本地条文库与国家法律法规数据库，重大权益问题请咨询执业律师。</p>
+          </div>
+        </div>
+
+        <aside class="ctx-col" id="ctxCol">
+          <div class="ctx-head">
+            <p class="kicker">Reference</p>
+            <h4>援引依据</h4>
+          </div>
+          <div class="ctx-body" id="ctxBody">
+            <p class="ctx-empty">每次咨询，法智会在此处列出引用的法律条文与历史记忆。</p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 视图：法典 -->
+    <section class="view" id="view-laws">
+      <header class="view-head">
+        <div class="view-head-left">
+          <p class="kicker">Corpus №.02</p>
+          <h2 class="view-title">法律条文库</h2>
+        </div>
+        <div class="view-head-right">
+          <span class="meta-count" id="localLawCount">— 条</span>
+        </div>
+      </header>
+
+      <div class="laws-layout">
+        <div class="laws-search-card">
+          <div class="card-kicker">本地检索 · Local</div>
+          <div class="search-row">
+            <input type="text" id="localSearchInput" class="search-input" placeholder="搜索条文：如 格式条款 / 第三十六条 / 拖欠工资" />
+            <button class="solid-btn" id="localSearchBtn">检索</button>
+          </div>
+          <div class="cat-chips" id="catChips"></div>
+          <div class="laws-list" id="localLawsList"></div>
+        </div>
+
+        <div class="laws-search-card online">
+          <div class="card-kicker">在线检索 · National Database
+            <span class="card-sub">flk.npc.gov.cn</span>
+          </div>
+          <div class="search-row">
+            <input type="text" id="onlineSearchInput" class="search-input" placeholder="检索国家法律法规数据库：如 个人信息保护法" />
+            <button class="solid-btn" id="onlineSearchBtn">在线检索</button>
+          </div>
+          <div class="laws-list" id="onlineLawsList">
+            <p class="laws-empty">输入法律法规名称，查询最新官方文本信息。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图：记忆 -->
+    <section class="view" id="view-memory">
+      <header class="view-head">
+        <div class="view-head-left">
+          <p class="kicker">Memory №.03</p>
+          <h2 class="view-title">记忆中枢</h2>
+        </div>
+        <div class="view-head-right">
+          <button class="ghost-btn danger" id="clearMemoryBtn">清空记忆</button>
+        </div>
+      </header>
+
+      <div class="mem-grid" id="memGrid">
+        <div class="mem-stat" data-type="user_profile">
+          <div class="mem-stat-num" id="memUserProfile">0</div>
+          <div class="mem-stat-cn">用户画像</div>
+          <div class="mem-stat-en">User Profile</div>
+        </div>
+        <div class="mem-stat" data-type="semantic">
+          <div class="mem-stat-num" id="memSemantic">0</div>
+          <div class="mem-stat-cn">语义记忆</div>
+          <div class="mem-stat-en">Semantic</div>
+        </div>
+        <div class="mem-stat" data-type="episodic">
+          <div class="mem-stat-num" id="memEpisodic">0</div>
+          <div class="mem-stat-cn">情景记忆</div>
+          <div class="mem-stat-en">Episodic</div>
+        </div>
+        <div class="mem-stat" data-type="variable">
+          <div class="mem-stat-num" id="memVariable">0</div>
+          <div class="mem-stat-cn">变量记忆</div>
+          <div class="mem-stat-en">Variable</div>
+        </div>
+        <div class="mem-stat" data-type="summary">
+          <div class="mem-stat-num" id="memSummary">0</div>
+          <div class="mem-stat-cn">会话摘要</div>
+          <div class="mem-stat-en">Summary</div>
+        </div>
+      </div>
+
+      <div class="mem-meta">
+        <div class="mem-meta-item">
+          <span class="mem-meta-label">检索模式</span>
+          <span class="mem-meta-val" id="memMode">—</span>
+        </div>
+        <div class="mem-meta-item">
+          <span class="mem-meta-label">会话数</span>
+          <span class="mem-meta-val" id="memSessions">0</span>
+        </div>
+        <div class="mem-meta-item">
+          <span class="mem-meta-label">消息总量</span>
+          <span class="mem-meta-val" id="memMsgs">0</span>
+        </div>
+        <div class="mem-meta-item">
+          <span class="mem-meta-label">记忆总量</span>
+          <span class="mem-meta-val" id="memTotal">0</span>
+        </div>
+      </div>
+
+      <div class="mem-section">
+        <div class="mem-section-head">
+          <h4>本会话记忆流水</h4>
+          <span class="mem-session-id" id="memSessionId">default</span>
+        </div>
+        <div class="mem-timeline" id="memTimeline">
+          <p class="laws-empty">尚无记忆记录。开始一次咨询，法智会自动抽取并管理五类记忆。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 视图：设置 -->
+    <section class="view" id="view-settings">
+      <header class="view-head">
+        <div class="view-head-left">
+          <p class="kicker">Configuration №.04</p>
+          <h2 class="view-title">系统设置</h2>
+        </div>
+        <div class="view-head-right">
+          <button class="solid-btn" id="saveSettingsBtn">保存配置</button>
+        </div>
+      </header>
+
+      <div class="settings-layout">
+        <form class="settings-form" id="settingsForm" autocomplete="off">
+
+          <fieldset class="settings-group">
+            <legend><span class="leg-idx">A</span>大模型 LLM</legend>
+            <p class="group-hint">配置任一 OpenAI 兼容接口即可启用完整法律推理。留空则进入演示模式。</p>
+            <label class="field">
+              <span class="field-label">API Key <em>· secret</em></span>
+              <input type="password" id="setApiKey" class="field-input mono" placeholder="sk-..." />
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">Base URL</span>
+                <input type="text" id="setBaseUrl" class="field-input mono" placeholder="https://api.openai.com/v1" />
+              </label>
+              <label class="field">
+                <span class="field-label">模型 Model</span>
+                <input type="text" id="setModel" class="field-input mono" placeholder="gpt-4o-mini" />
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-label">服务商 Provider</span>
+              <select id="setProvider" class="field-input">
+                <option value="openai">OpenAI</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="qwen">通义千问 (DashScope)</option>
+                <option value="moonshot">Moonshot (Kimi)</option>
+                <option value="zhipu">智谱 GLM</option>
+                <option value="custom">自定义 / 兼容接口</option>
+              </select>
+            </label>
+            <div class="quick-fill">
+              <span class="quick-fill-label">一键填入：</span>
+              <button type="button" class="quick-btn" data-provider="deepseek" data-base="https://api.deepseek.com/v1" data-model="deepseek-chat">DeepSeek</button>
+              <button type="button" class="quick-btn" data-provider="qwen" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-model="qwen-plus">通义千问</button>
+              <button type="button" class="quick-btn" data-provider="moonshot" data-base="https://api.moonshot.cn/v1" data-model="moonshot-v1-8k">Kimi</button>
+              <button type="button" class="quick-btn" data-provider="zhipu" data-base="https://open.bigmodel.cn/api/paas/v4" data-model="glm-4-flash">智谱</button>
+            </div>
+          </fieldset>
+
+          <fieldset class="settings-group">
+            <legend><span class="leg-idx">B</span>向量检索 Embedding <em class="leg-opt">可选</em></legend>
+            <p class="group-hint">配置后，记忆模块升级为语义向量召回；留空则使用关键词召回。</p>
+            <label class="field">
+              <span class="field-label">Embedding API Key</span>
+              <input type="password" id="setEmbedKey" class="field-input mono" placeholder="可与大模型 Key 相同" />
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">Embedding Base URL</span>
+                <input type="text" id="setEmbedBase" class="field-input mono" placeholder="留空则复用大模型 Base URL" />
+              </label>
+              <label class="field">
+                <span class="field-label">Embedding 模型</span>
+                <input type="text" id="setEmbedModel" class="field-input mono" placeholder="text-embedding-3-small" />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset class="settings-group">
+            <legend><span class="leg-idx">C</span>功能开关 Modules</legend>
+            <label class="toggle">
+              <input type="checkbox" id="setMemory" />
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              <span class="toggle-text">
+                <strong>记忆模块</strong>
+                <small>自动抽取并管理五类记忆，跨轮次提供上下文</small>
+              </span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" id="setOnline" />
+              <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              <span class="toggle-text">
+                <strong>在线检索</strong>
+                <small>咨询时同步检索国家法律法规数据库</small>
+              </span>
+            </label>
+          </fieldset>
+
+          <fieldset class="settings-group">
+            <legend><span class="leg-idx">D</span>服务 Service</legend>
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">监听地址 Host</span>
+                <input type="text" id="setHost" class="field-input mono" placeholder="0.0.0.0" />
+              </label>
+              <label class="field">
+                <span class="field-label">端口 Port</span>
+                <input type="number" id="setPort" class="field-input mono" placeholder="7860" />
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="settings-status" id="settingsStatus"></div>
+        </form>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- 全局 Toast -->
+<div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
